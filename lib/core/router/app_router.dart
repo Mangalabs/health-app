@@ -1,0 +1,119 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/auth/auth_controller.dart';
+import '../../features/auth/forgot_password_screen.dart';
+import '../../features/auth/login_screen.dart';
+import '../../features/auth/register_screen.dart';
+import '../../features/home/home_screen.dart';
+import '../../features/home/placeholder_screen.dart';
+import '../../features/medications/medications_screen.dart';
+import '../../features/shell/app_shell.dart';
+import 'app_routes.dart';
+
+export 'app_routes.dart';
+
+/// Decide para onde o usuário deve ir, dado o estado de autenticação.
+/// Mesma regra do `_layout.tsx` do app React Native.
+String? resolveRedirect(AuthState auth, String location) {
+  final onAuthRoute = AppRoutes.publicRoutes.contains(location);
+  final onSplash = location == AppRoutes.splash;
+  final onOnboarding = location == AppRoutes.onboarding;
+
+  switch (auth.status) {
+    case AuthStatus.unknown:
+      return onSplash ? null : AppRoutes.splash;
+    case AuthStatus.unauthenticated:
+      return onAuthRoute ? null : AppRoutes.login;
+    case AuthStatus.authenticated:
+      final done = auth.user!.hasCompletedOnboarding;
+      if (!done) return onOnboarding ? null : AppRoutes.onboarding;
+      if (onAuthRoute || onSplash || onOnboarding) return AppRoutes.home;
+      return null;
+  }
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  // Na web, telas abertas com push (cadastro, recuperação) passam a aparecer na URL.
+  GoRouter.optionURLReflectsImperativeAPIs = true;
+
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(authControllerProvider, (_, _) => refresh.value++);
+  ref.onDispose(refresh.dispose);
+
+  return GoRouter(
+    initialLocation: AppRoutes.splash,
+    refreshListenable: refresh,
+    redirect: (context, state) =>
+        resolveRedirect(ref.read(authControllerProvider), state.matchedLocation),
+    routes: [
+      GoRoute(
+        path: AppRoutes.splash,
+        builder: (_, _) => const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        ),
+      ),
+      GoRoute(path: AppRoutes.login, builder: (_, _) => const LoginScreen()),
+      GoRoute(
+        path: AppRoutes.register,
+        builder: (_, _) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.forgotPassword,
+        builder: (_, _) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.onboarding,
+        builder: (_, _) => const PlaceholderScreen(
+          title: 'Escolha seu pet',
+          subtitle: 'Onboarding: espécie, nome e aparência (Fase E).',
+          showSignOut: true,
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.medications,
+        builder: (_, _) => const MedicationsScreen(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => AppShell(shell: shell),
+        branches: [
+          StatefulShellBranch(routes: [
+            GoRoute(
+              path: AppRoutes.home,
+              builder: (_, _) => const HomeScreen(),
+            ),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(
+              path: AppRoutes.statistics,
+              builder: (_, _) => const PlaceholderScreen(
+                title: 'Estatísticas',
+                subtitle: 'Gráficos de hábitos (Fase D).',
+              ),
+            ),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(
+              path: AppRoutes.pet,
+              builder: (_, _) => const PlaceholderScreen(
+                title: 'Meu Pet',
+                subtitle: 'Pet vivo, ligado aos seus hábitos (Fases G e H).',
+              ),
+            ),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(
+              path: AppRoutes.profile,
+              builder: (_, _) => const PlaceholderScreen(
+                title: 'Perfil',
+                subtitle: 'Dados e metas (Fase E).',
+                showSignOut: true,
+              ),
+            ),
+          ]),
+        ],
+      ),
+    ],
+  );
+});
