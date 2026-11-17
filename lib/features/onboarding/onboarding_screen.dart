@@ -9,6 +9,8 @@ import '../../widgets/app_button.dart';
 import '../../widgets/app_input.dart';
 import '../../widgets/run_action.dart';
 import '../auth/auth_controller.dart';
+import '../pet/pet_ai.dart';
+import '../pet/pet_ai_sheet.dart';
 import '../pet/pet_dna.dart';
 import '../pet/pet_painter.dart';
 import '../profile/profile_repository.dart';
@@ -56,6 +58,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _name = TextEditingController();
   int _step = 0;
   bool _saving = false;
+  bool _aiApplied = false;
   String? _nameError;
 
   @override
@@ -77,6 +80,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _surprise() => setState(() => _dna = PetDna.random(_dna.species, _rng));
+
+  Future<void> _createWithAi() async {
+    final result = await showPetAiSheet(context, base: _dna);
+    if (result == null || !mounted) return;
+    setState(() {
+      _dna = result.dna;
+      _aiApplied = true;
+      // O nome sugerido só entra se a pessoa ainda não escolheu o dela.
+      final suggestion = result.suggestedName;
+      if (_name.text.trim().isEmpty && suggestion != null) {
+        _name.text = suggestion;
+      }
+    });
+  }
 
   void _next() {
     if (_step < _lastStep) setState(() => _step++);
@@ -119,6 +136,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final isLast = _step == _lastStep;
+    // A opção só aparece quando o servidor tem a IA configurada.
+    final aiAvailable = ref.watch(petAiAvailableProvider).value == true;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -153,6 +172,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         dna: _dna,
                         onChanged: (dna) => setState(() => _dna = dna),
                         onSurprise: _surprise,
+                        onCreateWithAi: aiAvailable ? _createWithAi : null,
+                        aiApplied: _aiApplied,
                       ),
                       _ => _NameStep(
                         key: const ValueKey(2),
@@ -389,11 +410,19 @@ class _LookStep extends StatelessWidget {
     required this.dna,
     required this.onChanged,
     required this.onSurprise,
+    this.onCreateWithAi,
+    this.aiApplied = false,
   });
 
   final PetDna dna;
   final ValueChanged<PetDna> onChanged;
   final VoidCallback onSurprise;
+
+  /// Nulo quando a IA não está disponível: o botão some.
+  final VoidCallback? onCreateWithAi;
+
+  /// A IA já montou o pet: mostra uma dica de que dá para ajustar.
+  final bool aiApplied;
 
   @override
   Widget build(BuildContext context) {
@@ -409,12 +438,37 @@ class _LookStep extends StatelessWidget {
                 'Cada pet é único. Escolha as cores e os traços.',
               ),
               _PetStage(dna: dna, size: 140),
-              TextButton.icon(
-                key: const ValueKey('surprise'),
-                onPressed: onSurprise,
-                icon: const Icon(Icons.auto_awesome),
-                label: const Text('Surpreenda-me'),
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  TextButton.icon(
+                    key: const ValueKey('surprise'),
+                    onPressed: onSurprise,
+                    icon: const Icon(Icons.casino_outlined),
+                    label: const Text('Surpreenda-me'),
+                  ),
+                  if (onCreateWithAi != null)
+                    TextButton.icon(
+                      key: const ValueKey('ai-create'),
+                      onPressed: onCreateWithAi,
+                      icon: const Icon(Icons.auto_awesome),
+                      label: const Text('Criar com IA'),
+                    ),
+                ],
               ),
+              if (aiApplied)
+                const Padding(
+                  key: ValueKey('ai-applied'),
+                  padding: EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    'Seu pet ficou pronto! Ajuste o que quiser abaixo.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.brandPurpleDark,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

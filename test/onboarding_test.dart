@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
@@ -9,6 +10,7 @@ import 'package:healthy_app/core/theme/app_theme.dart';
 import 'package:healthy_app/core/utils/device_timezone.dart';
 import 'package:healthy_app/features/auth/auth_controller.dart';
 import 'package:healthy_app/features/onboarding/onboarding_screen.dart';
+import 'package:healthy_app/features/pet/pet_ai.dart';
 import 'package:healthy_app/features/pet/pet_dna.dart';
 import 'package:healthy_app/features/profile/profile_repository.dart';
 
@@ -64,17 +66,56 @@ class _FakeRepo extends ProfileRepository {
   }
 }
 
+class _FakeAi extends PetAiRepository {
+  _FakeAi({this.available = false}) : super(Dio());
+
+  final bool available;
+  final calls = <(PetDna, String)>[];
+  Object? failWith;
+  Completer<PetAiResult>? hold;
+
+  @override
+  Future<bool> isAvailable() async => available;
+
+  @override
+  Future<PetAiResult> generate({
+    required PetDna base,
+    required String description,
+  }) async {
+    calls.add((base, description));
+    final error = failWith;
+    if (error != null) throw error;
+    final pending = hold;
+    if (pending != null) return pending.future;
+    return PetAiResult(
+      dna: base.copyWith(
+        primaryColor: '#F4A6B8',
+        secondaryColor: '#FCE3EA',
+        pattern: PetPattern.spots,
+        eyes: PetEyes.lashes,
+      ),
+      suggestedName: 'Algodão',
+    );
+  }
+}
+
 void main() {
   late _FakeAuth auth;
   late _FakeRepo repo;
+  late _FakeAi ai;
 
-  Future<void> open(WidgetTester tester, {String? timezone}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    String? timezone,
+    bool aiAvailable = false,
+  }) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
     auth = _FakeAuth();
     repo = _FakeRepo();
+    ai = _FakeAi(available: aiAvailable);
     // Descarta uma tela aberta antes, para o estado não ser reaproveitado.
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
@@ -82,6 +123,7 @@ void main() {
         overrides: [
           authControllerProvider.overrideWith(() => auth),
           profileRepositoryProvider.overrideWithValue(repo),
+          petAiRepositoryProvider.overrideWithValue(ai),
           deviceTimezoneProvider
               .overrideWithValue(() async => timezone ?? 'America/Sao_Paulo'),
         ],
@@ -276,6 +318,171 @@ void main() {
     await tapText(tester, 'Começar');
     expect(repo.calls, hasLength(2));
     expect(auth.updated?.petName, 'Mel');
+  });
+
+  group('Criar com IA', () {
+    Future<void> openLookStep(
+      WidgetTester tester, {
+      bool aiAvailable = true,
+    }) async {
+      await open(tester, aiAvailable: aiAvailable);
+      await tapKey(tester, 'species-CAT');
+      await tapText(tester, 'Continuar');
+    }
+
+    testWidgets('some quando o servidor não tem a IA ligada', (tester) async {
+      await openLookStep(tester, aiAvailable: false);
+      expect(find.text('Deixe com a sua cara'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai-create')), findsNothing);
+      expect(find.byKey(const ValueKey('surprise')), findsOneWidget);
+    });
+
+    testWidgets('descreve, aplica a aparência e sugere o nome', (tester) async {
+      await openLookStep(tester);
+      await tapKey(tester, 'ai-create');
+      expect(find.text('Criar com IA'), findsWidgets);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('ai-description')),
+        '  gatinha rosa de cílios longos ',
+      );
+      await tester.tap(find.byKey(const ValueKey('ai-generate')));
+      await tester.pumpAndSettle();
+
+      expect(ai.calls, hasLength(1));
+      expect(ai.calls.single.$1.species, PetSpecies.cat);
+      expect(ai.calls.single.$2.trim(), 'gatinha rosa de cílios longos');
+      expect(find.byKey(const ValueKey('ai-description')), findsNothing);
+      expect(find.byKey(const ValueKey('ai-applied')), findsOneWidget);
+
+      final spots = tester.widget<ChoiceChip>(
+        find.byKey(const ValueKey('pattern-spots')),
+      );
+      final lashes = tester.widget<ChoiceChip>(
+        find.byKey(const ValueKey('eyes-lashes')),
+      );
+      expect(spots.selected, isTrue);
+      expect(lashes.selected, isTrue);
+
+      // O nome sugerido já aparece no último passo; a pessoa pode trocar.
+      await tapText(tester, 'Continuar');
+      expect(find.widgetWithText(TextField, 'Algodão'), findsOneWidget);
+      await tapText(tester, 'Começar');
+      expect(repo.calls.single.petName, 'Algodão');
+      expect(repo.calls.single.dna.primaryColor, '#F4A6B8');
+      expect(repo.calls.single.dna.pattern, PetPattern.spots);
+    });
+
+    testWidgets('não troca um nome que a pessoa já digitou', (tester) async {
+      await openLookStep(tester);
+      await tapText(tester, 'Continuar');
+      await tester.enterText(find.byType(TextField), 'Mel');
+      await tester.tap(find.byTooltip('Voltar'));
+      await tester.pumpAndSettle();
+
+      await tapKey(tester, 'ai-create');
+      await tester.enterText(
+        find.byKey(const ValueKey('ai-description')),
+        'gatinha rosa',
+      );
+      await tester.tap(find.byKey(const ValueKey('ai-generate')));
+      await tester.pumpAndSettle();
+
+      await tapText(tester, 'Continuar');
+      expect(find.widgetWithText(TextField, 'Mel'), findsOneWidget);
+    });
+
+    testWidgets('exemplo preenche o campo', (tester) async {
+      await openLookStep(tester);
+      await tapKey(tester, 'ai-create');
+      await tester.tap(find.byKey(const ValueKey('ai-example-0')));
+      await tester.pump();
+      expect(
+        find.widgetWithText(TextField, 'Todo rosa, com cílios longos'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('descrição curta pede mais detalhe sem chamar a IA', (
+      tester,
+    ) async {
+      await openLookStep(tester);
+      await tapKey(tester, 'ai-create');
+      await tester.enterText(
+        find.byKey(const ValueKey('ai-description')),
+        'ab',
+      );
+      await tester.tap(find.byKey(const ValueKey('ai-generate')));
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey('ai-error')), findsOneWidget);
+      expect(ai.calls, isEmpty);
+    });
+
+    testWidgets('erro do servidor aparece na folha e deixa tentar de novo', (
+      tester,
+    ) async {
+      await openLookStep(tester);
+      await tapKey(tester, 'ai-create');
+      ai.failWith = DioException(
+        requestOptions: RequestOptions(path: '/pets/generate'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/pets/generate'),
+          statusCode: 429,
+          data: {
+            'error':
+                'Você já criou vários pets com IA. Tente de novo em 30 min.',
+          },
+        ),
+        type: DioExceptionType.badResponse,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('ai-description')),
+        'gatinha rosa',
+      );
+      await tester.tap(find.byKey(const ValueKey('ai-generate')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Você já criou vários pets com IA. Tente de novo em 30 min.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('ai-description')), findsOneWidget);
+
+      ai.failWith = null;
+      await tester.tap(find.byKey(const ValueKey('ai-generate')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ai-description')), findsNothing);
+      expect(ai.calls, hasLength(2));
+    });
+
+    testWidgets('mostra carregando enquanto a IA pensa e não duplica pedido', (
+      tester,
+    ) async {
+      await openLookStep(tester);
+      await tapKey(tester, 'ai-create');
+      ai.hold = Completer<PetAiResult>();
+      await tester.enterText(
+        find.byKey(const ValueKey('ai-description')),
+        'gatinha rosa',
+      );
+      await tester.tap(find.byKey(const ValueKey('ai-generate')));
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('ai-generate')),
+        warnIfMissed: false,
+      );
+      await tester.pump();
+      expect(ai.calls, hasLength(1));
+
+      ai.hold!.complete(
+        PetAiResult(dna: PetDna.initial(PetSpecies.cat), suggestedName: null),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ai-description')), findsNothing);
+    });
   });
 
   testWidgets('Sair encerra a sessão', (tester) async {
