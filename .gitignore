@@ -49,3 +49,6 @@ app.*.map.json
 
 # Capturas de tela de teste
 /screenshots/
+
+# Galeria do pet gerada por tool/pet_gallery_test.dart
+/tool/gallery/

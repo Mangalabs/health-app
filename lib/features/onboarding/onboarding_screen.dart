@@ -475,6 +475,22 @@ class _LookStep extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 20),
+                const _SectionLabel('Boquinha'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final mouth in PetMouth.values)
+                      ChoiceChip(
+                        key: ValueKey('mouth-${mouth.name}'),
+                        label: Text(mouth.label),
+                        selected: dna.mouth == mouth,
+                        onSelected: (_) =>
+                            onChanged(dna.copyWith(mouth: mouth)),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
                 const _SectionLabel('Acessórios'),
                 Wrap(
                   spacing: 8,

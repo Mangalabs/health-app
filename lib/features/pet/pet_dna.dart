@@ -4,9 +4,9 @@ import 'dart:ui' show Color;
 /// Espécies que o app sabe desenhar. O backend aceita outras (coelho, hamster);
 /// elas entram aqui quando ganharem desenho.
 enum PetSpecies {
-  cat('CAT', 'Gato', BodyType.blob, EarType.pointy),
-  dog('DOG', 'Cachorro', BodyType.blob, EarType.floppy),
-  otter('OTTER', 'Lontra', BodyType.blob, EarType.round),
+  cat('CAT', 'Gato', BodyType.sitting, EarType.pointy),
+  dog('DOG', 'Cachorro', BodyType.standing, EarType.floppy),
+  otter('OTTER', 'Lontra', BodyType.upright, EarType.round),
   fish('FISH', 'Peixe', BodyType.fish, EarType.none),
   giraffe('GIRAFFE', 'Girafa', BodyType.tall, EarType.horns);
 
@@ -25,7 +25,8 @@ enum PetSpecies {
   );
 }
 
-enum BodyType { blob, fish, tall }
+/// A silhueta de cada espécie: sentadinho, de quatro, em pé, peixe ou alto.
+enum BodyType { sitting, standing, upright, fish, tall }
 
 enum EarType { none, pointy, floppy, round, horns }
 
@@ -42,9 +43,21 @@ enum PetPattern {
 enum PetEyes {
   round('Redondos'),
   happy('Felizes'),
-  sparkle('Brilhantes');
+  sparkle('Brilhantes'),
+  lashes('Cílios'),
+  dots('Pontinhos'),
+  wink('Piscadinha');
 
   const PetEyes(this.label);
+  final String label;
+}
+
+enum PetMouth {
+  smile('Sorrisinho'),
+  open('Aberta'),
+  kitty('Gatinho');
+
+  const PetMouth(this.label);
   final String label;
 }
 
@@ -94,6 +107,10 @@ const petPalettes = <PetPalette>[
   PetPalette('Lilás', '#B9A0E8', '#EBE2FB'),
   PetPalette('Azul', '#8DB8E8', '#DDEBFA'),
   PetPalette('Menta', '#8FD6B5', '#DEF5E9'),
+  PetPalette('Pêssego', '#FFB59E', '#FFE6DC'),
+  PetPalette('Café', '#9C6B4E', '#E7CDB6'),
+  PetPalette('Pérola', '#FBF6F2', '#F3D9E0'),
+  PetPalette('Grafite escuro', '#3E3D4A', '#8E8CA3'),
 ];
 
 /// Cor a partir de `#RRGGBB`; valor inválido vira [fallback] em vez de quebrar.
@@ -116,6 +133,7 @@ class PetDna {
     required this.secondaryColor,
     this.pattern = PetPattern.none,
     this.eyes = PetEyes.round,
+    this.mouth = PetMouth.smile,
     this.accessory,
     this.seed = 0,
   });
@@ -127,6 +145,7 @@ class PetDna {
   final String secondaryColor;
   final PetPattern pattern;
   final PetEyes eyes;
+  final PetMouth mouth;
   final PetAccessory? accessory;
 
   /// Varia detalhes sutis (proporções, posição das manchas) de forma estável.
@@ -162,6 +181,7 @@ class PetDna {
       secondaryColor: palette.secondary,
       pattern: PetPattern.values[random.nextInt(PetPattern.values.length)],
       eyes: PetEyes.values[random.nextInt(PetEyes.values.length)],
+      mouth: PetMouth.values[random.nextInt(PetMouth.values.length)],
       seed: random.nextInt(1 << 31),
     );
   }
@@ -172,6 +192,7 @@ class PetDna {
     String? secondaryColor,
     PetPattern? pattern,
     PetEyes? eyes,
+    PetMouth? mouth,
     PetAccessory? accessory,
     bool clearAccessory = false,
     int? seed,
@@ -181,6 +202,7 @@ class PetDna {
     secondaryColor: secondaryColor ?? this.secondaryColor,
     pattern: pattern ?? this.pattern,
     eyes: eyes ?? this.eyes,
+    mouth: mouth ?? this.mouth,
     accessory: clearAccessory ? null : (accessory ?? this.accessory),
     seed: seed ?? this.seed,
   );
@@ -203,6 +225,7 @@ class PetDna {
           (json['secondaryColor'] as String?) ?? base.secondaryColor,
       pattern: pick(PetPattern.values, json['pattern'], base.pattern),
       eyes: pick(PetEyes.values, json['eyeType'], base.eyes),
+      mouth: pick(PetMouth.values, json['mouthType'], base.mouth),
       accessory: PetAccessory.fromName(json['accessory'] as String?),
       seed: (json['seed'] as num?)?.toInt() ?? 0,
     );
@@ -217,6 +240,7 @@ class PetDna {
     'pattern': pattern.name,
     'earType': species.earType.name,
     'eyeType': eyes.name,
+    'mouthType': mouth.name,
     'accessory': accessory?.name,
     'seed': seed,
   };
@@ -229,6 +253,7 @@ class PetDna {
       other.secondaryColor == secondaryColor &&
       other.pattern == pattern &&
       other.eyes == eyes &&
+      other.mouth == mouth &&
       other.accessory == accessory &&
       other.seed == seed;
 
@@ -239,6 +264,7 @@ class PetDna {
     secondaryColor,
     pattern,
     eyes,
+    mouth,
     accessory,
     seed,
   );

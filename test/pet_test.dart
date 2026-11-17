@@ -4,9 +4,11 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healthy_app/core/models/app_user.dart';
 import 'package:healthy_app/features/pet/pet_dna.dart';
+import 'package:healthy_app/features/pet/pet_look.dart';
 import 'package:healthy_app/features/pet/pet_painter.dart';
 
 void main() {
+  petLookTests();
   group('PetSpecies', () {
     test('cada valor mapeia para o código do backend', () {
       expect(PetSpecies.cat.api, 'CAT');
@@ -20,7 +22,9 @@ void main() {
     });
 
     test('o molde do corpo vem da espécie', () {
-      expect(PetSpecies.cat.bodyType, BodyType.blob);
+      expect(PetSpecies.cat.bodyType, BodyType.sitting);
+      expect(PetSpecies.dog.bodyType, BodyType.standing);
+      expect(PetSpecies.otter.bodyType, BodyType.upright);
       expect(PetSpecies.fish.bodyType, BodyType.fish);
       expect(PetSpecies.giraffe.bodyType, BodyType.tall);
     });
@@ -30,7 +34,8 @@ void main() {
     test('toJson segue o formato do plano', () {
       final json = PetDna.initial(PetSpecies.dog, seed: 9).toJson();
       expect(json['v'], 1);
-      expect(json['bodyType'], 'blob');
+      expect(json['bodyType'], 'standing');
+      expect(json['mouthType'], 'smile');
       expect(json['earType'], 'floppy');
       expect(json['seed'], 9);
       expect(json['accessory'], isNull);
@@ -123,6 +128,7 @@ void main() {
               final dna = PetDna.initial(species, seed: count * 31).copyWith(
                 pattern: pattern,
                 eyes: eyes,
+                mouth: PetMouth.values[count % PetMouth.values.length],
                 accessory: accessory,
               );
               final recorder = PictureRecorder();
@@ -133,7 +139,51 @@ void main() {
           }
         }
       }
-      expect(count, 5 * 4 * 3 * 5);
+      expect(count, 5 * 4 * 6 * 5);
+    });
+
+    test('humores, corpos, músculos e cama desenham sem erro', () {
+      var count = 0;
+      for (final species in PetSpecies.values) {
+        for (final mood in PetMood.values) {
+          for (final volume in PetVolume.values) {
+            for (final muscle in PetMuscle.values) {
+              for (final inBed in [false, true]) {
+                final dna = PetDna.initial(species, seed: count);
+                final look = PetLook(
+                  mood: mood,
+                  volume: volume,
+                  muscle: muscle,
+                  paleness: inBed ? .7 : 0,
+                  inBed: inBed,
+                );
+                final recorder = PictureRecorder();
+                PetPainter(dna, look: look)
+                    .paint(Canvas(recorder), const Size(120, 120));
+                recorder.endRecording().dispose();
+                count++;
+              }
+            }
+          }
+        }
+      }
+      expect(count, 5 * 8 * 5 * 4 * 2);
+    });
+
+    test('repinta quando o humor ou o corpo mudam', () {
+      final dna = PetDna.initial(PetSpecies.cat, seed: 1);
+      final base = PetPainter(dna);
+      expect(base.shouldRepaint(PetPainter(dna)), isFalse);
+      expect(
+        base.shouldRepaint(PetPainter(dna, look: const PetLook(mood: PetMood.sad))),
+        isTrue,
+      );
+      expect(
+        base.shouldRepaint(
+          PetPainter(dna, look: const PetLook(volume: PetVolume.round)),
+        ),
+        isTrue,
+      );
     });
 
     test('só repinta quando o DNA muda', () {
@@ -170,6 +220,39 @@ void main() {
 
     test('conta antiga com nome próprio continua concluída', () {
       expect(user(petName: 'Mel').hasCompletedOnboarding, isTrue);
+    });
+  });
+}
+
+void petLookTests() {
+  group('PetLook', () {
+    test('cor normal não muda sem palidez nem doença', () {
+      const color = Color(0xFFE8A55C);
+      expect(PetLook.normal.tint(color), color);
+    });
+
+    test('palidez desbota e doença esverdeia', () {
+      const color = Color(0xFFE8A55C);
+      final pale = const PetLook(paleness: 1).tint(color);
+      final sick = const PetLook(mood: PetMood.sick).tint(color);
+      expect(pale, isNot(color));
+      expect(sick, isNot(color));
+      expect(sick.g, greaterThan(color.g));
+    });
+
+    test('volume cresce de magrinho a gordinho', () {
+      final widths = PetVolume.values.map((v) => v.width).toList();
+      for (var i = 1; i < widths.length; i++) {
+        expect(widths[i], greaterThan(widths[i - 1]));
+      }
+      expect(PetVolume.medium.width, 1.0);
+    });
+
+    test('boca entra e sai do JSON do DNA', () {
+      final dna = PetDna.initial(PetSpecies.dog).copyWith(mouth: PetMouth.kitty);
+      expect(dna.toJson()['mouthType'], 'kitty');
+      expect(PetDna.fromJson(dna.toJson(), species: PetSpecies.dog).mouth, PetMouth.kitty);
+      expect(PetDna.fromJson({'mouthType': 'xyz'}).mouth, PetMouth.smile);
     });
   });
 }
