@@ -9,6 +9,7 @@ import '../../features/auth/register_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/home/placeholder_screen.dart';
 import '../../features/medications/medications_screen.dart';
+import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/shell/app_shell.dart';
 import 'app_routes.dart';
 
@@ -65,11 +66,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.onboarding,
-        builder: (_, _) => const PlaceholderScreen(
-          title: 'Escolha seu pet',
-          subtitle: 'Onboarding: espécie, nome e aparência (Fase E).',
-          showSignOut: true,
-        ),
+        builder: (_, _) => const OnboardingScreen(),
       ),
       GoRoute(
         path: AppRoutes.medications,

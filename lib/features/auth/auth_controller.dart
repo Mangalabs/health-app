@@ -43,6 +43,15 @@ class AuthController extends Notifier<AuthState> {
         AuthState.authenticated(await _repo.register(name, email, password));
   }
 
+  /// Troca o perfil da sessão (e do armazenamento) por uma versão mais nova.
+  Future<void> updateProfile(Profile profile) async {
+    final current = state.user;
+    if (current == null) return;
+    final updated = current.copyWith(profile: profile);
+    state = AuthState.authenticated(updated);
+    await _repo.saveUser(updated);
+  }
+
   Future<void> signOut() async {
     await _repo.logout();
     state = const AuthState.unauthenticated();

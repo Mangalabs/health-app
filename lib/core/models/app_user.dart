@@ -58,9 +58,14 @@ class AppUser {
   final String email;
   final Profile profile;
 
-  /// O mesmo critério do app antigo: sem nome de pet escolhido, falta onboarding.
+  /// Falta onboarding até o pet ter DNA salvo. Contas antigas, de antes do DNA,
+  /// valem como prontas se já trocaram o nome padrão "Nix".
   bool get hasCompletedOnboarding =>
-      profile.petName.isNotEmpty && profile.petName != 'Nix';
+      profile.petDna != null ||
+      (profile.petName.isNotEmpty && profile.petName != 'Nix');
+
+  AppUser copyWith({Profile? profile}) =>
+      AppUser(id: id, email: email, profile: profile ?? this.profile);
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
         id: json['id'] as String,

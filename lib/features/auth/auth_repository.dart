@@ -59,6 +59,9 @@ class AuthRepository {
     return _storage.readUser();
   }
 
+  /// Guarda o usuário atualizado (ex.: depois do onboarding) sem mexer nos tokens.
+  Future<void> saveUser(AppUser user) => _storage.saveUser(user);
+
   /// Encerra a sessão local na hora e revoga o refresh token no servidor
   /// (melhor esforço: sem rede, o token ainda expira sozinho).
   Future<void> logout() async {
