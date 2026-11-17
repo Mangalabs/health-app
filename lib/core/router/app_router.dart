@@ -10,6 +10,7 @@ import '../../features/home/home_screen.dart';
 import '../../features/home/placeholder_screen.dart';
 import '../../features/medications/medications_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
+import '../../features/pet/pet_screen.dart';
 import '../../features/setup/setup_screen.dart';
 import '../../features/shell/app_shell.dart';
 import 'app_routes.dart';
@@ -106,10 +107,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [
             GoRoute(
               path: AppRoutes.pet,
-              builder: (_, _) => const PlaceholderScreen(
-                title: 'Meu Pet',
-                subtitle: 'Pet vivo, ligado aos seus hábitos (Fases G e H).',
-              ),
+              builder: (_, _) => const PetScreen(),
             ),
           ]),
           StatefulShellBranch(routes: [

@@ -16,6 +16,16 @@ class GoalsRepository {
     );
   }
 
+  Future<ActivityHistory> history({int days = 7}) async {
+    final response = await _dio.get(
+      '/goals/history',
+      queryParameters: {'days': days},
+    );
+    return ActivityHistory.fromJson(
+      Map<String, dynamic>.from(unwrap(response.data) as Map),
+    );
+  }
+
   Future<DailyGoal> restDay() async {
     final response = await _dio.post('/goals/rest-day');
     return DailyGoal.fromJson(

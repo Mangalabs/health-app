@@ -103,6 +103,55 @@ class DailyGoal {
   );
 }
 
+/// Um dia do histórico: quantas tarefas da meta foram feitas.
+class ActivityDay {
+  const ActivityDay({
+    required this.dayKey,
+    required this.tasksTotal,
+    required this.tasksDone,
+    required this.anyHabit,
+    required this.restDay,
+  });
+
+  final String dayKey;
+  final int tasksTotal;
+  final int tasksDone;
+  final bool anyHabit;
+  final bool restDay;
+
+  static ActivityDay? tryParse(Map<String, dynamic> json) {
+    final key = json['dayKey'] as String?;
+    if (key == null) return null;
+    return ActivityDay(
+      dayKey: key,
+      tasksTotal: (json['tasksTotal'] as num?)?.toInt() ?? 0,
+      tasksDone: (json['tasksDone'] as num?)?.toInt() ?? 0,
+      anyHabit: (json['anyHabit'] as bool?) ?? false,
+      restDay: (json['restDay'] as bool?) ?? false,
+    );
+  }
+}
+
+/// Resposta de `GET /goals/history`: dias do mais antigo ao de hoje e há
+/// quantos dias a pessoa não registra nada (null = nunca registrou).
+class ActivityHistory {
+  const ActivityHistory({required this.days, required this.daysSinceActivity});
+
+  final List<ActivityDay> days;
+  final int? daysSinceActivity;
+
+  static const empty = ActivityHistory(days: [], daysSinceActivity: null);
+
+  factory ActivityHistory.fromJson(Map<String, dynamic> json) =>
+      ActivityHistory(
+        days: [
+          for (final d in (json['days'] as List?) ?? const [])
+            ?ActivityDay.tryParse(Map<String, dynamic>.from(d as Map)),
+        ],
+        daysSinceActivity: (json['daysSinceActivity'] as num?)?.toInt(),
+      );
+}
+
 enum GoalKind { weight, weeklyWorkouts }
 
 enum GoalDirection { lose, gain, maintain }

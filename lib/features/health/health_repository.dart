@@ -80,6 +80,17 @@ class HealthRepository {
     return data is Map ? ExerciseLog.fromJson(Map<String, dynamic>.from(data)) : null;
   }
 
+  /// Quantos treinos foram registrados desde [since].
+  Future<int> workoutsSince(DateTime since) async {
+    final response = await _dio.get(
+      '/exercise/history',
+      queryParameters: {'startDate': since.toUtc().toIso8601String()},
+    );
+    return _asList(response.data)
+        .where((log) => log['didExercise'] == true)
+        .length;
+  }
+
   Future<void> logExercise({required bool didExercise, int? minutes}) =>
       _dio.post('/exercise', data: {
         'didExercise': didExercise,
@@ -90,6 +101,18 @@ class HealthRepository {
   // Peso
   Future<List<WeightLog>> weightHistory() async {
     final response = await _dio.get('/weight/history');
+    return _asList(response.data)
+        .map(WeightLog.tryParse)
+        .whereType<WeightLog>()
+        .toList();
+  }
+
+  /// Pesos registrados desde [since] (o servidor devolve do mais novo ao mais antigo).
+  Future<List<WeightLog>> weightLogsSince(DateTime since) async {
+    final response = await _dio.get(
+      '/weight/history',
+      queryParameters: {'startDate': since.toUtc().toIso8601String()},
+    );
     return _asList(response.data)
         .map(WeightLog.tryParse)
         .whereType<WeightLog>()
