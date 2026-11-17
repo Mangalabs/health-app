@@ -25,6 +25,7 @@ import '../pet/pet_dna.dart';
 import '../pet/pet_look.dart';
 import '../pet/pet_painter.dart';
 import '../pet/pet_providers.dart';
+import '../reminders/reminders_card.dart';
 import '../setup/setup_screen.dart' show parseKg, validateKg;
 import 'profile_repository.dart';
 
@@ -194,6 +195,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                RemindersCard(profile: profile),
                 const SizedBox(height: 16),
                 _GoalsCard(profile: profile),
                 const SizedBox(height: 24),

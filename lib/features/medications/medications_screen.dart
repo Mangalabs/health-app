@@ -12,6 +12,7 @@ import '../../widgets/run_action.dart';
 import '../health/health_models.dart';
 import '../health/health_providers.dart';
 import '../health/health_repository.dart';
+import '../reminders/reminder_controller.dart';
 
 final _timeRegex = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
 
@@ -53,7 +54,10 @@ class MedicationsScreen extends ConsumerWidget {
       successTitle: 'Medicamento adicionado',
       successMessage: result.name,
     );
-    if (ok) ref.invalidate(medicationsTodayProvider);
+    if (ok) {
+      ref.invalidate(medicationsTodayProvider);
+      ref.read(reminderControllerProvider.notifier).resync();
+    }
   }
 
   Future<void> _remove(BuildContext context, WidgetRef ref, Medication med) async {
@@ -79,7 +83,10 @@ class MedicationsScreen extends ConsumerWidget {
       successTitle: 'Medicamento removido',
       successMessage: med.name,
     );
-    if (ok) ref.invalidate(medicationsTodayProvider);
+    if (ok) {
+      ref.invalidate(medicationsTodayProvider);
+      ref.read(reminderControllerProvider.notifier).resync();
+    }
   }
 
   @override
