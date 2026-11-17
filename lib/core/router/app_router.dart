@@ -10,6 +10,7 @@ import '../../features/home/home_screen.dart';
 import '../../features/medications/medications_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/pet/pet_screen.dart';
+import '../../features/shop/shop_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/setup/setup_screen.dart';
 import '../../features/statistics/statistics_screen.dart';
@@ -86,6 +87,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.medications,
         builder: (_, _) => const MedicationsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.shop,
+        builder: (_, _) => const ShopScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => AppShell(shell: shell),

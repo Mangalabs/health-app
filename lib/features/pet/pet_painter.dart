@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'pet_dna.dart';
+import 'pet_cosmetics.dart';
 import 'pet_draw.dart';
+import 'pet_loadout.dart';
 import 'pet_look.dart';
 
 /// Desenha o pet por camadas, num quadrado de 100 x 100 unidades:
@@ -13,10 +15,17 @@ import 'pet_look.dart';
 /// [PetDna] define quem o pet é (espécie, cores, olhos); [PetLook] define como
 /// ele está agora (humor, volume do corpo, músculos, palidez, de cama).
 class PetPainter extends CustomPainter {
-  const PetPainter(this.dna, {this.look = PetLook.normal});
+  const PetPainter(
+    this.dna, {
+    this.look = PetLook.normal,
+    this.loadout = PetLoadout.none,
+  });
 
   final PetDna dna;
   final PetLook look;
+
+  /// Itens da loja que o pet está usando (cabelo, roupa, pele, cenário).
+  final PetLoadout loadout;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -26,13 +35,27 @@ class PetPainter extends CustomPainter {
       ..save()
       ..translate((size.width - side) / 2, (size.height - side) / 2)
       ..scale(side / 100);
-    _Scene(canvas, dna, look).paint();
+    paintBackground(canvas, loadout.background);
+    // A "pele" só troca as cores; o corpo continua sendo o do DNA e do humor.
+    final skin = skinColors(loadout.skin);
+    final effective = skin == null
+        ? dna
+        : dna.copyWith(
+            primaryColor: _hex(skin.$1),
+            secondaryColor: _hex(skin.$2),
+          );
+    _Scene(canvas, effective, look, loadout).paint();
     canvas.restore();
   }
 
+  static String _hex(Color c) =>
+      '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
   @override
   bool shouldRepaint(PetPainter oldDelegate) =>
-      oldDelegate.dna != dna || oldDelegate.look != look;
+      oldDelegate.dna != dna ||
+      oldDelegate.look != look ||
+      oldDelegate.loadout != loadout;
 }
 
 /// Pet pronto para usar em telas, com rótulo de acessibilidade.
@@ -41,11 +64,13 @@ class PetView extends StatelessWidget {
     super.key,
     required this.dna,
     this.look = PetLook.normal,
+    this.loadout = PetLoadout.none,
     this.size = 160,
   });
 
   final PetDna dna;
   final PetLook look;
+  final PetLoadout loadout;
   final double size;
 
   @override
@@ -56,7 +81,9 @@ class PetView extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: CustomPaint(painter: PetPainter(dna, look: look)),
+        child: CustomPaint(
+          painter: PetPainter(dna, look: look, loadout: loadout),
+        ),
       ),
     );
   }
@@ -108,7 +135,7 @@ class _Anchors {
 }
 
 class _Scene {
-  _Scene(this.canvas, this.dna, this.look)
+  _Scene(this.canvas, this.dna, this.look, this.loadout)
     : tune = _Tune(math.Random(dna.seed)),
       p = look.tint(dna.primary),
       s = look.tint(dna.secondary),
@@ -120,6 +147,7 @@ class _Scene {
   final Canvas canvas;
   final PetDna dna;
   final PetLook look;
+  final PetLoadout loadout;
   final _Tune tune;
   final Color p;
   final Color s;
@@ -142,6 +170,14 @@ class _Scene {
     _muscles(a);
     paintFace(canvas, dna, look, a.face, lid: a.lid, tongue: a.tongue);
     paintMoodOverlay(canvas, look, a.face, a.headTop, reach: a.reach);
+    paintOutfit(
+      canvas,
+      loadout.outfit,
+      a.neck,
+      a.neckHalf,
+      fish: dna.bodyType == BodyType.fish,
+    );
+    paintHair(canvas, loadout.hair, a.headTop, hairColor(dna.primary));
     _accessory(a);
     canvas.restore();
     if (look.inBed) _blanket(a);

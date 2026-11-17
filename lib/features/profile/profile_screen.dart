@@ -25,6 +25,7 @@ import '../pet/pet_dna.dart';
 import '../pet/pet_look.dart';
 import '../pet/pet_painter.dart';
 import '../pet/pet_providers.dart';
+import '../shop/shop_repository.dart';
 import '../reminders/reminders_card.dart';
 import '../setup/setup_screen.dart' show parseKg, validateKg;
 import 'profile_repository.dart';
@@ -237,7 +238,12 @@ class _Header extends ConsumerWidget {
     return AppCard(
       child: Row(
         children: [
-          PetView(dna: dna, look: look, size: 92),
+          PetView(
+            dna: dna,
+            look: look,
+            loadout: loadoutOf(profile),
+            size: 92,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

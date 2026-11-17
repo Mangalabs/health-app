@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models/app_user.dart';
 import '../../core/theme/app_colors.dart';
 import '../../widgets/app_card.dart';
+import '../../core/router/app_routes.dart';
 import '../../widgets/async_body.dart';
 import '../auth/auth_controller.dart';
 import '../goals/goals_models.dart';
@@ -14,7 +16,9 @@ import '../health/health_providers.dart';
 import '../home/widgets/card_header.dart';
 import '../home/widgets/daily_goal_card.dart';
 import '../home/widgets/home_header.dart';
+import '../shop/shop_repository.dart';
 import 'pet_dna.dart';
+import 'pet_loadout.dart';
 import 'pet_look.dart';
 import 'pet_painter.dart';
 import 'pet_providers.dart';
@@ -188,6 +192,7 @@ class _PetScreenState extends ConsumerState<PetScreen>
       _Stage(
         dna: dna,
         look: look,
+        loadout: loadoutOf(profile),
         message: message,
         breath: _breath,
         bounce: _bounce,
@@ -281,6 +286,7 @@ class _Stage extends StatelessWidget {
   const _Stage({
     required this.dna,
     required this.look,
+    required this.loadout,
     required this.message,
     required this.breath,
     required this.bounce,
@@ -289,6 +295,7 @@ class _Stage extends StatelessWidget {
 
   final PetDna dna;
   final PetLook look;
+  final PetLoadout loadout;
   final String message;
   final Animation<double> breath;
   final Animation<double> bounce;
@@ -350,7 +357,12 @@ class _Stage extends StatelessWidget {
                     ),
                   );
                 },
-                child: PetView(dna: dna, look: look, size: 220),
+                child: PetView(
+                  dna: dna,
+                  look: look,
+                  loadout: loadout,
+                  size: 220,
+                ),
               ),
             ),
           ),
@@ -453,9 +465,18 @@ class _Progress extends ConsumerWidget {
       children: [
         LevelBar(status: data),
         const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerRight,
-          child: CoinChip(coins: data.coins),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            TextButton.icon(
+              key: const ValueKey('shop-open'),
+              onPressed: () => context.push(AppRoutes.shop),
+              icon: const Icon(Icons.storefront_outlined, size: 18),
+              label: const Text('Loja'),
+            ),
+            const SizedBox(width: 4),
+            CoinChip(coins: data.coins),
+          ],
         ),
       ],
     );

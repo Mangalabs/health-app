@@ -26,6 +26,7 @@ class Profile {
     this.bodyMirror = true,
     this.setupCompleted = false,
     this.coins = 0,
+    this.petLoadout = const {},
   });
 
   final String id;
@@ -57,6 +58,9 @@ class Profile {
   /// Já passou pelo "Sobre você" (mesmo pulando).
   final bool setupCompleted;
   final int coins;
+
+  /// Itens da loja em uso: `{ "HAIR": "hair_bun", ... }`.
+  final Map<String, String> petLoadout;
 
   /// Módulos que valem agora. Conta antiga acompanha tudo, menos refeições.
   Set<TrackedModule> get activeModules =>
@@ -97,6 +101,12 @@ class Profile {
     bodyMirror: (json['bodyMirror'] as bool?) ?? true,
     setupCompleted: (json['setupCompleted'] as bool?) ?? false,
     coins: (json['coins'] as num?)?.toInt() ?? 0,
+    petLoadout: {
+      if (json['petLoadout'] is Map)
+        for (final e in (json['petLoadout'] as Map).entries)
+          if (e.key is String && e.value is String)
+            e.key as String: e.value as String,
+    },
   );
 
   Map<String, dynamic> toJson() => {
@@ -117,9 +127,15 @@ class Profile {
     'bodyMirror': bodyMirror,
     'setupCompleted': setupCompleted,
     'coins': coins,
+    'petLoadout': petLoadout,
   };
 
-  Profile copyWith({int? coins, int? streakDays, int? currentXp}) => Profile(
+  Profile copyWith({
+    int? coins,
+    int? streakDays,
+    int? currentXp,
+    Map<String, String>? petLoadout,
+  }) => Profile(
     id: id,
     name: name,
     streakDays: streakDays ?? this.streakDays,
@@ -137,6 +153,7 @@ class Profile {
     bodyMirror: bodyMirror,
     setupCompleted: setupCompleted,
     coins: coins ?? this.coins,
+    petLoadout: petLoadout ?? this.petLoadout,
   );
 }
 

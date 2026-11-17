@@ -10,6 +10,7 @@ abstract final class AppRoutes {
   static const pet = '/pet';
   static const profile = '/profile';
   static const medications = '/medications';
+  static const shop = '/shop';
 
   /// Telas acessíveis sem sessão.
   static const publicRoutes = {login, register, forgotPassword};
