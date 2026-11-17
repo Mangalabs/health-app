@@ -24,6 +24,7 @@ const petNameSuggestions = <PetSpecies, List<String>>{
   PetSpecies.otter: ['Lua', 'Dori', 'Nina', 'Bubu'],
   PetSpecies.fish: ['Nemo', 'Bolha', 'Coral', 'Dourado'],
   PetSpecies.giraffe: ['Gigi', 'Alta', 'Pintada', 'Girau'],
+  PetSpecies.rabbit: ['Trevo', 'Nuvem', 'Cenoura', 'Algodão'],
 };
 
 /// Validação do nome do pet; null quando está ok.

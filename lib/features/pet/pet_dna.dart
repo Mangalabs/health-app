@@ -1,14 +1,15 @@
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
-/// Espécies que o app sabe desenhar. O backend aceita outras (coelho, hamster);
+/// Espécies que o app sabe desenhar. O backend aceita outras (hamster);
 /// elas entram aqui quando ganharem desenho.
 enum PetSpecies {
   cat('CAT', 'Gato', BodyType.sitting, EarType.pointy),
   dog('DOG', 'Cachorro', BodyType.standing, EarType.floppy),
   otter('OTTER', 'Lontra', BodyType.upright, EarType.round),
   fish('FISH', 'Peixe', BodyType.fish, EarType.none),
-  giraffe('GIRAFFE', 'Girafa', BodyType.tall, EarType.horns);
+  giraffe('GIRAFFE', 'Girafa', BodyType.tall, EarType.horns),
+  rabbit('RABBIT', 'Coelho', BodyType.bunny, EarType.long);
 
   const PetSpecies(this.api, this.label, this.bodyType, this.earType);
 
@@ -26,9 +27,9 @@ enum PetSpecies {
 }
 
 /// A silhueta de cada espécie: sentadinho, de quatro, em pé, peixe ou alto.
-enum BodyType { sitting, standing, upright, fish, tall }
+enum BodyType { sitting, standing, upright, fish, tall, bunny }
 
-enum EarType { none, pointy, floppy, round, horns }
+enum EarType { none, pointy, floppy, round, horns, long }
 
 enum PetPattern {
   none('Liso'),

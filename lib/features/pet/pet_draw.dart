@@ -99,12 +99,31 @@ void paintFace(
   FaceSpec f, {
   required Color lid,
   bool tongue = false,
+  Color lineColor = petInk,
 }) {
   _cheeks(canvas, look, f);
   for (var i = 0; i < f.eyes.length; i++) {
-    _eye(canvas, f.eyes[i], f.eyeRadius, dna.eyes, look.mood, lid, i, f.eyes.length);
+    _eye(
+      canvas,
+      f.eyes[i],
+      f.eyeRadius,
+      dna.eyes,
+      look.mood,
+      lid,
+      i,
+      f.eyes.length,
+      lineColor,
+    );
   }
-  _mouth(canvas, dna.mouth, look.mood, f.mouth, f.mouthWidth, tongue: tongue);
+  _mouth(
+    canvas,
+    dna.mouth,
+    look.mood,
+    f.mouth,
+    f.mouthWidth,
+    tongue: tongue,
+    lineColor: lineColor,
+  );
 }
 
 void _cheeks(Canvas canvas, PetLook look, FaceSpec f) {
@@ -124,13 +143,25 @@ void _cheeks(Canvas canvas, PetLook look, FaceSpec f) {
   }
 }
 
-void _roundEye(Canvas canvas, Offset c, double r, {double shine = .34}) {
+void _roundEye(
+  Canvas canvas,
+  Offset c,
+  double r,
+  Color lineColor, {
+  double shine = .34,
+}) {
   canvas
-    ..drawCircle(c, r, fillPaint(petInk))
+    ..drawCircle(c, r, fillPaint(lineColor))
     ..drawCircle(c.translate(-r * .3, -r * .32), r * shine, fillPaint(Colors.white));
 }
 
-void _arcEye(Canvas canvas, Offset c, double r, {bool up = true}) {
+void _arcEye(
+  Canvas canvas,
+  Offset c,
+  double r,
+  Color lineColor, {
+  bool up = true,
+}) {
   final bend = up ? -1.25 : 1.25;
   canvas.drawPath(
     Path()
@@ -141,7 +172,7 @@ void _arcEye(Canvas canvas, Offset c, double r, {bool up = true}) {
         c.dx + r,
         c.dy + (up ? r * .45 : -r * .1),
       ),
-    strokePaint(petInk, 2.4),
+    strokePaint(lineColor, 2.4),
   );
 }
 
@@ -154,14 +185,15 @@ void _eye(
   Color lid,
   int index,
   int count,
+  Color lineColor,
 ) {
   final isLeft = index == 0;
   switch (mood) {
     case PetMood.sleepy:
-      _arcEye(canvas, c, r, up: false);
+      _arcEye(canvas, c, r, lineColor, up: false);
       return;
     case PetMood.happy:
-      _arcEye(canvas, c, r);
+      _arcEye(canvas, c, r, lineColor);
       return;
     case PetMood.dazzled:
       canvas
@@ -180,19 +212,19 @@ void _eye(
           spiral.lineTo(at.dx, at.dy);
         }
       }
-      canvas.drawPath(spiral, strokePaint(petInk, 1.5));
+      canvas.drawPath(spiral, strokePaint(lineColor, 1.5));
       return;
     case PetMood.sad:
-      _roundEye(canvas, c, r, shine: .46);
+      _roundEye(canvas, c, r, lineColor, shine: .46);
       final dir = isLeft ? 1.0 : -1.0;
       canvas.drawLine(
         c.translate(-dir * r * 1.1, -r * 1.35),
         c.translate(dir * r * 1.1, -r * 2.05),
-        strokePaint(petInk, 1.6),
+        strokePaint(lineColor, 1.6),
       );
       return;
     case PetMood.tired:
-      _roundEye(canvas, c, r);
+      _roundEye(canvas, c, r, lineColor);
       canvas
         ..drawArc(
           Rect.fromCenter(center: c, width: r * 2.5, height: r * 2.5),
@@ -204,22 +236,22 @@ void _eye(
         ..drawLine(
           c.translate(-r * 1.15, 0),
           c.translate(r * 1.15, 0),
-          strokePaint(petInk, 1.8),
+          strokePaint(lineColor, 1.8),
         )
         ..drawPath(
           Path()
             ..moveTo(c.dx - r * .9, c.dy + r * 1.55)
             ..quadraticBezierTo(c.dx, c.dy + r * 2, c.dx + r * .9, c.dy + r * 1.55),
-          strokePaint(petInk.withValues(alpha: .25), 1.2),
+          strokePaint(lineColor.withValues(alpha: .25), 1.2),
         );
       return;
     case PetMood.proud:
-      _roundEye(canvas, c, r, shine: .4);
+      _roundEye(canvas, c, r, lineColor, shine: .4);
       canvas.drawPath(
         Path()
           ..moveTo(c.dx - r * 1.1, c.dy - r * 1.55)
           ..quadraticBezierTo(c.dx, c.dy - r * 2.3, c.dx + r * 1.1, c.dy - r * 1.55),
-        strokePaint(petInk, 1.6),
+        strokePaint(lineColor, 1.6),
       );
       return;
     case PetMood.calm:
@@ -228,18 +260,18 @@ void _eye(
 
   switch (style) {
     case PetEyes.round:
-      _roundEye(canvas, c, r);
+      _roundEye(canvas, c, r, lineColor);
     case PetEyes.happy:
-      _arcEye(canvas, c, r);
+      _arcEye(canvas, c, r, lineColor);
     case PetEyes.sparkle:
       canvas
-        ..drawCircle(c, r * 1.2, fillPaint(petInk))
+        ..drawCircle(c, r * 1.2, fillPaint(lineColor))
         ..drawCircle(c.translate(-r * .38, -r * .4), r * .48, fillPaint(Colors.white))
         ..drawCircle(c.translate(r * .42, r * .42), r * .24, fillPaint(Colors.white));
     case PetEyes.lashes:
-      _roundEye(canvas, c, r);
+      _roundEye(canvas, c, r, lineColor);
       final dir = isLeft ? -1.0 : 1.0;
-      final lash = strokePaint(petInk, 1.5);
+      final lash = strokePaint(lineColor, 1.5);
       for (final a in const [-.15, .35, .85]) {
         final from = c.translate(dir * r * math.cos(a + .3), -r * math.sin(a + .3));
         canvas.drawLine(
@@ -249,12 +281,12 @@ void _eye(
         );
       }
     case PetEyes.dots:
-      canvas.drawCircle(c, r * .74, fillPaint(petInk));
+      canvas.drawCircle(c, r * .74, fillPaint(lineColor));
     case PetEyes.wink:
       if (count == 2 && index == 1) {
-        _arcEye(canvas, c, r);
+        _arcEye(canvas, c, r, lineColor);
       } else {
-        _roundEye(canvas, c, r);
+        _roundEye(canvas, c, r, lineColor);
       }
   }
 }
@@ -266,8 +298,9 @@ void _mouth(
   Offset at,
   double w, {
   required bool tongue,
+  required Color lineColor,
 }) {
-  final line = strokePaint(petInk, 1.9);
+  final line = strokePaint(lineColor, 1.9);
   void smile(double depth) => canvas.drawPath(
     Path()
       ..moveTo(at.dx - w / 2, at.dy)
@@ -282,7 +315,7 @@ void _mouth(
       ..quadraticBezierTo(at.dx, at.dy + w * .55 * scale + 2, at.dx + half, at.dy - 1)
       ..close();
     canvas
-      ..drawPath(path, fillPaint(petInk))
+      ..drawPath(path, fillPaint(lineColor))
       ..save()
       ..clipPath(path)
       ..drawOval(
@@ -322,7 +355,7 @@ void _mouth(
     case PetMood.sleepy:
       canvas.drawOval(
         Rect.fromCenter(center: at.translate(0, 1.5), width: w * .42, height: w * .5),
-        fillPaint(petInk.withValues(alpha: .75)),
+        fillPaint(lineColor.withValues(alpha: .75)),
       );
     case PetMood.calm:
       switch (style) {

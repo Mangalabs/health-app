@@ -17,7 +17,7 @@ void main() {
     });
 
     test('espécie desconhecida ou ausente vira gato', () {
-      expect(PetSpecies.fromApi('RABBIT'), PetSpecies.cat);
+      expect(PetSpecies.fromApi('HAMSTER'), PetSpecies.cat);
       expect(PetSpecies.fromApi(null), PetSpecies.cat);
     });
 
@@ -27,6 +27,7 @@ void main() {
       expect(PetSpecies.otter.bodyType, BodyType.upright);
       expect(PetSpecies.fish.bodyType, BodyType.fish);
       expect(PetSpecies.giraffe.bodyType, BodyType.tall);
+      expect(PetSpecies.rabbit.bodyType, BodyType.bunny);
     });
   });
 
@@ -139,7 +140,7 @@ void main() {
           }
         }
       }
-      expect(count, 5 * 4 * 6 * 5);
+      expect(count, PetSpecies.values.length * 4 * 6 * 5);
     });
 
     test('humores, corpos, músculos e cama desenham sem erro', () {
@@ -167,7 +168,7 @@ void main() {
           }
         }
       }
-      expect(count, 5 * 8 * 5 * 4 * 2);
+      expect(count, PetSpecies.values.length * 8 * 5 * 4 * 2);
     });
 
     test('repinta quando o humor ou o corpo mudam', () {

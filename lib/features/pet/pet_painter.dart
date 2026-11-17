@@ -7,6 +7,7 @@ import 'pet_cosmetics.dart';
 import 'pet_draw.dart';
 import 'pet_loadout.dart';
 import 'pet_look.dart';
+import 'pet_watercolor.dart';
 
 /// Desenha o pet por camadas, num quadrado de 100 x 100 unidades:
 /// sombra, partes de trás, corpo, padrão, partes da frente, músculos, rosto,
@@ -36,6 +37,9 @@ class PetPainter extends CustomPainter {
       ..translate((size.width - side) / 2, (size.height - side) / 2)
       ..scale(side / 100);
     paintBackground(canvas, loadout.background);
+    if (dna.bodyType == BodyType.bunny && loadout.background == null) {
+      paintPaperBackdrop(canvas, dna.seed & 0xffff);
+    }
     // A "pele" só troca as cores; o corpo continua sendo o do DNA e do humor.
     final skin = skinColors(loadout.skin);
     final effective = skin == null
@@ -44,7 +48,7 @@ class PetPainter extends CustomPainter {
             primaryColor: _hex(skin.$1),
             secondaryColor: _hex(skin.$2),
           );
-    _Scene(canvas, effective, look, loadout).paint();
+    _Scene(canvas, effective, look, loadout, lite: side < 150).paint();
     canvas.restore();
   }
 
@@ -82,6 +86,8 @@ class PetView extends StatelessWidget {
         width: size,
         height: size,
         child: CustomPaint(
+          // O desenho é caro e raramente muda: pede para guardar o resultado.
+          isComplex: true,
           painter: PetPainter(dna, look: look, loadout: loadout),
         ),
       ),
@@ -135,7 +141,7 @@ class _Anchors {
 }
 
 class _Scene {
-  _Scene(this.canvas, this.dna, this.look, this.loadout)
+  _Scene(this.canvas, this.dna, this.look, this.loadout, {this.lite = false})
     : tune = _Tune(math.Random(dna.seed)),
       p = look.tint(dna.primary),
       s = look.tint(dna.secondary),
@@ -148,6 +154,10 @@ class _Scene {
   final PetDna dna;
   final PetLook look;
   final PetLoadout loadout;
+
+  /// Bichinho pequeno (listas, cartões): o desenho em aquarela dispensa os
+  /// desfoques, que são o que mais pesa.
+  final bool lite;
   final _Tune tune;
   final Color p;
   final Color s;
@@ -159,16 +169,25 @@ class _Scene {
     canvas.save();
     _posture();
     if (look.inBed) _pillow();
-    if (!look.inBed) _shadow();
+    if (!look.inBed && !_paper) _shadow();
     final a = switch (dna.bodyType) {
       BodyType.sitting => _cat(),
       BodyType.standing => _dog(),
       BodyType.upright => _otter(),
       BodyType.fish => _fish(),
       BodyType.tall => _giraffe(),
+      BodyType.bunny => _rabbit(),
     };
     _muscles(a);
-    paintFace(canvas, dna, look, a.face, lid: a.lid, tongue: a.tongue);
+    paintFace(
+      canvas,
+      dna,
+      look,
+      a.face,
+      lid: a.lid,
+      tongue: a.tongue,
+      lineColor: dna.bodyType == BodyType.bunny ? watercolorInk : petInk,
+    );
     paintMoodOverlay(canvas, look, a.face, a.headTop, reach: a.reach);
     paintOutfit(
       canvas,
@@ -839,6 +858,361 @@ class _Scene {
       shoulders: (Offset(50 - bw + 5, 76), Offset(50 + bw - 5, 76)),
       reach: 22,
     );
+  }
+
+  // ------------------------------------------------------------- coelho
+  // Protótipo em aquarela: contorno de tinta sépia, cor em lavagens e uma
+  // jaquetinha azul. Os pincéis ficam em pet_watercolor.dart.
+
+  void _shape(
+    Canvas canvas,
+    Path path,
+    Color color, {
+    required int seed,
+    double line = 1.0,
+    double alpha = .78,
+    double grain = 1,
+    bool edge = true,
+    bool opaque = true,
+  }) => paintShape(
+    canvas,
+    path,
+    color,
+    seed: seed,
+    line: line,
+    alpha: alpha,
+    grain: grain,
+    edge: edge,
+    opaque: opaque,
+    lite: lite,
+  );
+
+  void _wash(
+    Canvas canvas,
+    Path path,
+    Color color, {
+    required int seed,
+    double alpha = .78,
+    double grain = 1,
+    bool edge = true,
+    bool opaque = true,
+  }) => wash(
+    canvas,
+    path,
+    color,
+    seed: seed,
+    alpha: alpha,
+    grain: grain,
+    edge: edge,
+    opaque: opaque,
+    lite: lite,
+  );
+
+  /// Com papel de fundo próprio, a menos que um cenário da loja esteja ligado.
+  bool get _paper =>
+      dna.bodyType == BodyType.bunny && loadout.background == null;
+
+  Path _rotated(Path path, Offset center, double angle) => path.transform(
+    (Matrix4.identity()
+          ..translateByDouble(center.dx, center.dy, 0, 1)
+          ..rotateZ(angle)
+          ..translateByDouble(-center.dx, -center.dy, 0, 1))
+        .storage,
+  );
+
+  /// Orelha em forma de folha, com a base na origem e a ponta para cima.
+  Path _earShape(double length, double width) => Path()
+    ..moveTo(-width * .5, 0)
+    ..cubicTo(-width * .95, -length * .35, -width * .55, -length * .9, 0, -length)
+    ..cubicTo(width * .55, -length * .9, width * .95, -length * .35, width * .5, 0)
+    ..close();
+
+  _Anchors _rabbit() {
+    final k = dna.seed & 0xffff;
+    final rx = 19.5 * vx * tune.width;
+    final ry = 20.0 + (vy - 1) * 10;
+    final cy = 91 - ry;
+    final headRx = 16.5 + (vx - 1) * 3;
+    final headRy = 13.5 * tune.height;
+    final torso = ovalPath(50, cy, rx, ry);
+    final head = ovalPath(50, 38, headRx, headRy);
+    final bellyColor = Color.lerp(p, s, dna.pattern == PetPattern.none ? .4 : 1)!;
+    final foot = Color.lerp(p, s, .35)!;
+    const jacketBlue = Color(0xFF5E8FCB);
+    const brass = Color(0xFFC9A24B);
+
+    // atrás: rabinho de algodão e orelhas
+    _shape(
+      canvas,
+      ovalPath(50 + rx * .92, 85, 5.4, 5),
+      s,
+      seed: k + 1,
+      line: .9,
+    );
+
+    final droop = switch (look.mood) {
+      PetMood.sad || PetMood.tired || PetMood.sleepy => 1.2,
+      PetMood.sick => 1.3,
+      _ => 0.0,
+    };
+    final lift = switch (look.mood) {
+      PetMood.happy || PetMood.proud => .05,
+      PetMood.dazzled => .2,
+      _ => .16,
+    };
+    for (final left in const [true, false]) {
+      final dir = left ? -1.0 : 1.0;
+      final angle = dir * (droop > 0 ? droop : lift + dir * -tune.spread * .04);
+      final length = 24 * tune.ear * (droop > 0 ? .88 : 1);
+      final base = Offset(50 + dir * 8.2, 29);
+      final outer = _rotated(_earShape(length, 9.5).shift(base), base, angle);
+      final inner = _rotated(
+        _earShape(length * .78, 4.8).shift(base.translate(0, -length * .06)),
+        base,
+        angle,
+      );
+      _shape(canvas, outer, p, seed: k + (left ? 2 : 3), line: 1.05);
+      _wash(
+        canvas,
+        inner,
+        const Color(0xFFE9A9A0),
+        seed: k + (left ? 4 : 5),
+        alpha: .6,
+        grain: 0,
+        edge: false,
+        opaque: false,
+      );
+    }
+
+    // corpo e pezinhos
+    _shape(canvas, torso, p, seed: k + 6, line: 1.1);
+    final footSpread = 8 + (vx - 1) * 5;
+    for (final x in [50 - footSpread, 50 + footSpread]) {
+      _shape(
+        canvas,
+        ovalPath(x, 89.6, 8, 3.8),
+        foot,
+        seed: k + 7 + x.toInt(),
+        line: .95,
+      );
+      for (final dx in const [-2.4, 2.4]) {
+        inkLine(
+          canvas,
+          Offset(x + dx, 90.6),
+          Offset(x + dx * 1.05, 92.9),
+          seed: k + 11 + x.toInt() + dx.toInt(),
+          width: .55,
+          alpha: .5,
+          bend: .6,
+        );
+      }
+    }
+
+    // jaquetinha azul aberta na frente, mostrando a barriguinha
+    final jacket = Path.combine(
+      PathOperation.intersect,
+      torso,
+      Path()..addRect(const Rect.fromLTRB(0, 54, 100, 86.5)),
+    );
+    _shape(canvas, jacket, jacketBlue, seed: k + 20, line: 1.1, alpha: .82);
+    final gapHalf = 4.0 + (vx - 1) * 2;
+    _shape(
+      canvas,
+      Path()
+        ..moveTo(50 - gapHalf, 54)
+        ..quadraticBezierTo(50 - gapHalf - 1.2, 70, 50 - gapHalf, 86.5)
+        ..lineTo(50 + gapHalf, 86.5)
+        ..quadraticBezierTo(50 + gapHalf + 1.2, 70, 50 + gapHalf, 54)
+        ..close(),
+      bellyColor,
+      seed: k + 21,
+      line: .85,
+      alpha: .92,
+      grain: .5,
+    );
+    for (final dir in const [-1.0, 1.0]) {
+      final edge = 50 + dir * gapHalf;
+      _shape(
+        canvas,
+        Path()
+          ..moveTo(edge - dir * .4, 53.6)
+          ..lineTo(edge + dir * 6.4, 56.6)
+          ..lineTo(edge + dir * .7, 64)
+          ..close(),
+        shade(jacketBlue, -.07),
+        seed: k + (dir < 0 ? 22 : 23),
+        line: .85,
+        alpha: .85,
+        grain: .4,
+      );
+    }
+    final button = Paint()..color = brass.withValues(alpha: .92);
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .45
+      ..color = watercolorInk.withValues(alpha: .7);
+    for (final y in const [67.0, 74.5, 81.5]) {
+      final at = Offset(50 + gapHalf + 3.4, y);
+      canvas
+        ..drawCircle(at, 1.2, button)
+        ..drawCircle(at, 1.2, ring);
+    }
+
+    // mangas caídas e patinhas
+    for (final left in const [true, false]) {
+      final dir = left ? -1.0 : 1.0;
+      final sx = 50 + dir * (rx + 1.2);
+      final sleeve = _rotated(
+        ovalPath(sx, 70, 4.8, 12.6),
+        Offset(sx, 70),
+        -dir * .1,
+      );
+      _shape(
+        canvas,
+        sleeve,
+        jacketBlue,
+        seed: k + (left ? 24 : 25),
+        line: 1.0,
+        alpha: .84,
+      );
+      _shape(
+        canvas,
+        ovalPath(sx + dir * 1.4, 83.8, 3.3, 3.1),
+        p,
+        seed: k + (left ? 26 : 27),
+        line: .9,
+      );
+    }
+
+    // cabeça, focinho e as marcas do padrão
+    _shape(canvas, head, p, seed: k + 30, line: 1.15);
+    _bunnyMarks(head, k);
+    _wash(
+      canvas,
+      ovalPath(50, 44, 8.6, 6.2),
+      s,
+      seed: k + 31,
+      alpha: .75,
+      grain: 0,
+      edge: false,
+      opaque: false,
+    );
+    _shape(
+      canvas,
+      ovalPath(50, 41.6, 2.3, 1.6),
+      const Color(0xFFE08C9A),
+      seed: k + 32,
+      line: .6,
+      alpha: .9,
+      grain: 0,
+      edge: false,
+      opaque: false,
+    );
+    inkLine(
+      canvas,
+      const Offset(50, 43.1),
+      const Offset(50, 44.8),
+      seed: k + 33,
+      width: .5,
+      alpha: .6,
+      bend: .3,
+    );
+    // bigodes finos, de tinta, e uns fios de pelo nas bochechas
+    var n = 0;
+    for (final dir in const [-1.0, 1.0]) {
+      for (final (dy, tip) in const [(-1.0, -4.0), (.8, .0), (2.6, 4.2)]) {
+        inkLine(
+          canvas,
+          Offset(50 + dir * 6.5, 44 + dy),
+          Offset(50 + dir * 23, 41 + dy + tip),
+          seed: k + 40 + n++,
+          width: .5,
+          alpha: .55,
+          bend: 1.8,
+        );
+      }
+      for (final dy in const [0.0, 2.2, 4.4]) {
+        inkLine(
+          canvas,
+          Offset(50 + dir * 13.4, 39 + dy),
+          Offset(50 + dir * 15.6, 41.8 + dy),
+          seed: k + 50 + n++,
+          width: .45,
+          alpha: .3,
+          bend: .5,
+        );
+      }
+    }
+
+    return _Anchors(
+      face: FaceSpec(
+        eyes: [
+          Offset(42.5 - tune.spread, 37),
+          Offset(57.5 + tune.spread, 37),
+        ],
+        eyeRadius: 2.6,
+        mouth: const Offset(50, 46.2),
+        mouthWidth: 5.6,
+        cheeks: const [Offset(37.8, 43.4), Offset(62.2, 43.4)],
+        cheekRadius: 3.4,
+      ),
+      headTop: const Offset(50, 24),
+      neck: const Offset(50, 54),
+      neckHalf: 12 + (vx - 1) * 8,
+      lid: p,
+      reach: 30,
+    );
+  }
+
+  /// Manchas e listras do coelho: ficam na cabeça, porque o corpo está de
+  /// jaqueta. As listras são traços de tinta na testa, como num gato rajado.
+  void _bunnyMarks(Path head, int k) {
+    final bounds = head.getBounds();
+    final tint = shade(p, -.2);
+    canvas
+      ..save()
+      ..clipPath(head);
+    switch (dna.pattern) {
+      case PetPattern.none || PetPattern.belly:
+        break;
+      case PetPattern.spots:
+        final rnd = math.Random(dna.seed ^ 0x2a2a);
+        for (final at in [
+          Offset(bounds.left + bounds.width * .22, bounds.top + bounds.height * .3),
+          Offset(bounds.left + bounds.width * .78, bounds.top + bounds.height * .22),
+          Offset(bounds.left + bounds.width * .62, bounds.top + bounds.height * .78),
+        ]) {
+          _wash(
+            canvas,
+            ovalPath(at.dx, at.dy, 3 + rnd.nextDouble() * 1.4, 2.6 + rnd.nextDouble()),
+            tint,
+            seed: k + at.dx.toInt(),
+            alpha: .5,
+            grain: 0,
+            edge: false,
+            opaque: false,
+          );
+        }
+      case PetPattern.stripes:
+        for (var i = -1; i <= 1; i++) {
+          _wash(
+            canvas,
+            Path()
+              ..moveTo(50 + i * 5 - 1.2, bounds.top)
+              ..lineTo(50 + i * 5 + 1.2, bounds.top)
+              ..lineTo(50 + i * 4.4 + .8, bounds.top + 8)
+              ..lineTo(50 + i * 4.4 - .8, bounds.top + 8)
+              ..close(),
+            tint,
+            seed: k + 60 + i,
+            alpha: .5,
+            grain: 0,
+            edge: false,
+            opaque: false,
+          );
+        }
+    }
+    canvas.restore();
   }
 
   // --------------------------------------------------------- acessórios
