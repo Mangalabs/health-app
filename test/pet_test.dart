@@ -29,6 +29,14 @@ void main() {
       expect(PetSpecies.giraffe.bodyType, BodyType.tall);
       expect(PetSpecies.rabbit.bodyType, BodyType.bunny);
     });
+
+    test('o coelho tem código, molde e orelhas próprios', () {
+      expect(PetSpecies.fromApi('RABBIT'), PetSpecies.rabbit);
+      expect(PetSpecies.rabbit.api, 'RABBIT');
+      final json = PetDna.initial(PetSpecies.rabbit, seed: 5).toJson();
+      expect(json['bodyType'], 'bunny');
+      expect(json['earType'], 'long');
+    });
   });
 
   group('PetDna', () {

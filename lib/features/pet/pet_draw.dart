@@ -135,11 +135,25 @@ void _cheeks(Canvas canvas, PetLook look, FaceSpec f) {
     PetMood.sick => const Color(0xFF9BCB8A).withValues(alpha: .5),
     _ => petBlush.withValues(alpha: .35),
   };
+  // Duas camadas, uma mais larga e fraca por baixo: bochecha macia.
   for (final c in f.cheeks) {
-    canvas.drawOval(
-      Rect.fromCenter(center: c, width: f.cheekRadius * 2, height: f.cheekRadius * 1.3),
-      fillPaint(color),
-    );
+    canvas
+      ..drawOval(
+        Rect.fromCenter(
+          center: c,
+          width: f.cheekRadius * 2.3,
+          height: f.cheekRadius * 1.65,
+        ),
+        fillPaint(color.withValues(alpha: color.a * .45)),
+      )
+      ..drawOval(
+        Rect.fromCenter(
+          center: c,
+          width: f.cheekRadius * 1.7,
+          height: f.cheekRadius * 1.15,
+        ),
+        fillPaint(color),
+      );
   }
 }
 
@@ -152,7 +166,12 @@ void _roundEye(
 }) {
   canvas
     ..drawCircle(c, r, fillPaint(lineColor))
-    ..drawCircle(c.translate(-r * .3, -r * .32), r * shine, fillPaint(Colors.white));
+    ..drawCircle(c.translate(-r * .3, -r * .32), r * shine, fillPaint(Colors.white))
+    ..drawCircle(
+      c.translate(r * .36, r * .4),
+      r * shine * .42,
+      fillPaint(Colors.white.withValues(alpha: .85)),
+    );
 }
 
 void _arcEye(

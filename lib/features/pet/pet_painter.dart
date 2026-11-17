@@ -7,7 +7,6 @@ import 'pet_cosmetics.dart';
 import 'pet_draw.dart';
 import 'pet_loadout.dart';
 import 'pet_look.dart';
-import 'pet_watercolor.dart';
 
 /// Desenha o pet por camadas, num quadrado de 100 x 100 unidades:
 /// sombra, partes de trás, corpo, padrão, partes da frente, músculos, rosto,
@@ -37,9 +36,6 @@ class PetPainter extends CustomPainter {
       ..translate((size.width - side) / 2, (size.height - side) / 2)
       ..scale(side / 100);
     paintBackground(canvas, loadout.background);
-    if (dna.bodyType == BodyType.bunny && loadout.background == null) {
-      paintPaperBackdrop(canvas, dna.seed & 0xffff);
-    }
     // A "pele" só troca as cores; o corpo continua sendo o do DNA e do humor.
     final skin = skinColors(loadout.skin);
     final effective = skin == null
@@ -48,7 +44,7 @@ class PetPainter extends CustomPainter {
             primaryColor: _hex(skin.$1),
             secondaryColor: _hex(skin.$2),
           );
-    _Scene(canvas, effective, look, loadout, lite: side < 150).paint();
+    _Scene(canvas, effective, look, loadout).paint();
     canvas.restore();
   }
 
@@ -86,8 +82,6 @@ class PetView extends StatelessWidget {
         width: size,
         height: size,
         child: CustomPaint(
-          // O desenho é caro e raramente muda: pede para guardar o resultado.
-          isComplex: true,
           painter: PetPainter(dna, look: look, loadout: loadout),
         ),
       ),
@@ -141,7 +135,7 @@ class _Anchors {
 }
 
 class _Scene {
-  _Scene(this.canvas, this.dna, this.look, this.loadout, {this.lite = false})
+  _Scene(this.canvas, this.dna, this.look, this.loadout)
     : tune = _Tune(math.Random(dna.seed)),
       p = look.tint(dna.primary),
       s = look.tint(dna.secondary),
@@ -154,10 +148,6 @@ class _Scene {
   final PetDna dna;
   final PetLook look;
   final PetLoadout loadout;
-
-  /// Bichinho pequeno (listas, cartões): o desenho em aquarela dispensa os
-  /// desfoques, que são o que mais pesa.
-  final bool lite;
   final _Tune tune;
   final Color p;
   final Color s;
@@ -169,7 +159,7 @@ class _Scene {
     canvas.save();
     _posture();
     if (look.inBed) _pillow();
-    if (!look.inBed && !_paper) _shadow();
+    if (!look.inBed) _shadow();
     final a = switch (dna.bodyType) {
       BodyType.sitting => _cat(),
       BodyType.standing => _dog(),
@@ -179,15 +169,7 @@ class _Scene {
       BodyType.bunny => _rabbit(),
     };
     _muscles(a);
-    paintFace(
-      canvas,
-      dna,
-      look,
-      a.face,
-      lid: a.lid,
-      tongue: a.tongue,
-      lineColor: dna.bodyType == BodyType.bunny ? watercolorInk : petInk,
-    );
+    paintFace(canvas, dna, look, a.face, lid: a.lid, tongue: a.tongue);
     paintMoodOverlay(canvas, look, a.face, a.headTop, reach: a.reach);
     paintOutfit(
       canvas,
@@ -220,10 +202,15 @@ class _Scene {
   }
 
   void _shadow() {
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(50, 93), width: 54, height: 7),
-      fillPaint(Colors.black.withValues(alpha: .09)),
-    );
+    canvas
+      ..drawOval(
+        Rect.fromCenter(center: const Offset(50, 93), width: 64, height: 9),
+        fillPaint(Colors.black.withValues(alpha: .05)),
+      )
+      ..drawOval(
+        Rect.fromCenter(center: const Offset(50, 93), width: 48, height: 6),
+        fillPaint(Colors.black.withValues(alpha: .08)),
+      );
   }
 
   // ----------------------------------------------------------- cama
@@ -264,18 +251,64 @@ class _Scene {
 
   // ---------------------------------------------------------------- corpo
 
-  void _drawBody(Path body) {
-    canvas.drawPath(body, fillPaint(p));
-    // Brilho suave no alto, dá volume sem contorno.
+  /// Peça de pelúcia: cor base, uma meia-lua mais escura embaixo à direita e um
+  /// brilho macio no alto à esquerda. Dá volume sem precisar de contorno.
+  void _plush(Path part, Color base, {double dim = .08, double glow = .3}) {
+    final b = part.getBounds();
     canvas
+      ..drawPath(part, fillPaint(base))
       ..save()
-      ..clipPath(body)
+      ..clipPath(part)
+      ..drawPath(
+        Path.combine(
+          PathOperation.difference,
+          part,
+          part.shift(Offset(-b.width * .07, -b.height * .09)),
+        ),
+        fillPaint(shade(base, -dim)),
+      )
       ..drawOval(
-        body.getBounds().deflate(3).translate(-4, -6).inflate(-4),
-        fillPaint(Colors.white.withValues(alpha: .13)),
+        Rect.fromLTWH(
+          b.left + b.width * .1,
+          b.top + b.height * .07,
+          b.width * .44,
+          b.height * .27,
+        ),
+        fillPaint(Colors.white.withValues(alpha: glow * .45)),
+      )
+      ..drawOval(
+        Rect.fromLTWH(
+          b.left + b.width * .16,
+          b.top + b.height * .11,
+          b.width * .3,
+          b.height * .15,
+        ),
+        fillPaint(Colors.white.withValues(alpha: glow * .8)),
       )
       ..restore();
   }
+
+  void _drawBody(Path body) => _plush(body, p);
+
+  /// Cauda ou perninha fina: um tubinho com a sombra por baixo e um brilho.
+  void _plushTube(Path path, Color base, double width) {
+    canvas
+      ..drawPath(path, strokePaint(shade(base, -.09), width))
+      ..drawPath(path.shift(Offset(-width * .1, -width * .1)), strokePaint(base, width * .78))
+      ..drawPath(
+        path.shift(Offset(-width * .2, -width * .22)),
+        strokePaint(Colors.white.withValues(alpha: .22), width * .26),
+      );
+  }
+
+  Path _rrect(Offset c, double w, double h, double r) => Path()
+    ..addRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: c, width: w, height: h),
+        Radius.circular(r),
+      ),
+    );
+
 
   void _pattern(Path body, {Offset? bellyCenter, Offset? bellySize}) {
     if (dna.pattern == PetPattern.none) return;
@@ -418,14 +451,14 @@ class _Scene {
 
     // atrás: cauda enrolada e orelhas
     final tx = 50 + 21 * vx - 2;
-    canvas
-      ..drawPath(
-        Path()
-          ..moveTo(tx, 86)
-          ..cubicTo(tx + 22, 90, tx + 30, 64, tx + 16, 57),
-        strokePaint(p, 7),
-      )
-      ..drawCircle(Offset(tx + 16, 57), 3.8, fillPaint(dark));
+    _plushTube(
+      Path()
+        ..moveTo(tx, 86)
+        ..cubicTo(tx + 22, 90, tx + 30, 64, tx + 16, 57),
+      p,
+      7,
+    );
+    _plush(ovalPath(tx + 16, 57, 3.8, 3.8), dark, dim: .06);
     _catEar(left: true, headRx: headRx);
     _catEar(left: false, headRx: headRx);
 
@@ -438,10 +471,7 @@ class _Scene {
 
     // frente: patinhas, focinho e bigodes
     for (final x in const [41.0, 59.0]) {
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(x, 89), width: 14, height: 12),
-        fillPaint(s),
-      );
+      _plush(ovalPath(x, 89, 7, 6), s, dim: .06);
     }
     canvas.drawPath(
       Path()
@@ -486,23 +516,22 @@ class _Scene {
     final out = headRx - 27;
     Offset m(double x, double y) =>
         Offset(left ? x - out * .5 : 100 - x + out * .5, y);
-    canvas
-      ..drawPath(
-        Path()
-          ..moveTo(m(23, 40).dx, 40)
-          ..lineTo(m(27, 9 - k).dx, 9 - k)
-          ..lineTo(m(47, 24).dx, 24)
-          ..close(),
-        fillPaint(p),
-      )
-      ..drawPath(
-        Path()
-          ..moveTo(m(29, 35).dx, 35)
-          ..lineTo(m(30, 18 - k * .5).dx, 18 - k * .5)
-          ..lineTo(m(40, 26).dx, 26)
-          ..close(),
-        fillPaint(petInner),
-      );
+    _plush(
+      Path()
+        ..moveTo(m(23, 40).dx, 40)
+        ..lineTo(m(27, 9 - k).dx, 9 - k)
+        ..lineTo(m(47, 24).dx, 24)
+        ..close(),
+      p,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(m(29, 35).dx, 35)
+        ..lineTo(m(30, 18 - k * .5).dx, 18 - k * .5)
+        ..lineTo(m(40, 26).dx, 26)
+        ..close(),
+      fillPaint(petInner),
+    );
   }
 
   // ----------------------------------------------------------- cachorro
@@ -515,21 +544,16 @@ class _Scene {
 
     // atrás: rabinho abanando e perninhas
     final tx = 50 + 25 * vx - 3;
-    canvas.drawPath(
+    _plushTube(
       Path()
         ..moveTo(tx, 80)
         ..quadraticBezierTo(tx + 20, 82, tx + 14, 58),
-      strokePaint(p, 6.5),
+      p,
+      6.5,
     );
     final legX = 14 + (vx - 1) * 8;
     for (final x in [50 - legX, 50 + legX]) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(x, 85), width: 11, height: 16),
-          const Radius.circular(4.5),
-        ),
-        fillPaint(dark),
-      );
+      _plush(_rrect(Offset(x, 85), 11, 16, 4.5), dark, dim: .06);
     }
 
     _drawBody(body);
@@ -541,31 +565,25 @@ class _Scene {
 
     // frente: patinhas, focinho, nariz e orelhas caídas
     for (final x in [50 - legX, 50 + legX]) {
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(x, 92), width: 14, height: 8),
-        fillPaint(s),
-      );
+      _plush(ovalPath(x, 92, 7, 4), s, dim: .06);
     }
+    _plush(ovalPath(50, 50, 15, 10.5), s, dim: .06);
     canvas
-      ..drawOval(
-        Rect.fromCenter(center: const Offset(50, 50), width: 30, height: 21),
-        fillPaint(s),
-      )
       ..drawOval(
         Rect.fromCenter(center: const Offset(50, 43.5), width: 10, height: 7),
         fillPaint(petInk),
       )
       ..drawCircle(const Offset(48, 42.3), 1.2, fillPaint(Colors.white));
     for (final left in const [true, false]) {
-      canvas
-        ..save()
-        ..translate(left ? 50 - headRx + 2 : 50 + headRx - 2, 44)
-        ..rotate(left ? .2 : -.2)
-        ..drawOval(
-          Rect.fromCenter(center: Offset.zero, width: 17, height: 32 * tune.ear),
-          fillPaint(dark),
-        )
-        ..restore();
+      final at = Offset(left ? 50 - headRx + 2 : 50 + headRx - 2, 44);
+      _plush(
+        _rotated(
+          ovalPath(at.dx, at.dy, 8.5, 16 * tune.ear),
+          at,
+          left ? .2 : -.2,
+        ),
+        dark,
+      );
     }
 
     return _Anchors(
@@ -599,25 +617,14 @@ class _Scene {
     final torso = ovalPath(50, 58, 24 * vx * tune.width, 36 * vy);
 
     // atrás: cauda grossa, pés e orelhinhas
-    canvas
-      ..save()
-      ..translate(77 + (vx - 1) * 10, 89)
-      ..rotate(-.32)
-      ..drawOval(
-        Rect.fromCenter(center: Offset.zero, width: 32, height: 11),
-        fillPaint(dark),
-      )
-      ..restore();
+    final tail = Offset(77 + (vx - 1) * 10, 89);
+    _plush(_rotated(ovalPath(tail.dx, tail.dy, 16, 5.5), tail, -.32), dark);
     for (final x in const [37.0, 63.0]) {
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(x, 92.5), width: 17, height: 8),
-        fillPaint(dark),
-      );
+      _plush(ovalPath(x, 92.5, 8.5, 4), dark, dim: .06);
     }
     for (final x in const [30.0, 70.0]) {
-      canvas
-        ..drawCircle(Offset(x, 26 * tune.ear), 5.4, fillPaint(dark))
-        ..drawCircle(Offset(x, 26 * tune.ear), 2.6, fillPaint(petInner));
+      _plush(ovalPath(x, 26 * tune.ear, 5.4, 5.4), dark, dim: .06);
+      canvas.drawCircle(Offset(x, 26 * tune.ear), 2.6, fillPaint(petInner));
     }
 
     _drawBody(torso);
@@ -628,15 +635,11 @@ class _Scene {
     );
 
     // frente: focinho claro, nariz e a conchinha que a lontra segura
-    canvas
-      ..drawOval(
-        Rect.fromCenter(center: const Offset(50, 39), width: 36, height: 27),
-        fillPaint(s),
-      )
-      ..drawOval(
-        Rect.fromCenter(center: const Offset(50, 37.5), width: 9, height: 6),
-        fillPaint(petInk),
-      );
+    _plush(ovalPath(50, 39, 18, 13.5), s, dim: .06);
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(50, 37.5), width: 9, height: 6),
+      fillPaint(petInk),
+    );
     final dots = fillPaint(petInk.withValues(alpha: .35));
     for (final dy in const [41.0, 43.5, 46.0]) {
       canvas
@@ -711,22 +714,21 @@ class _Scene {
 
     // atrás: cauda e nadadeira de cima
     final tailBase = 47 - rx + 6;
-    canvas
-      ..drawPath(
-        Path()
-          ..moveTo(tailBase, cy)
-          ..lineTo(0, cy - 25 * k)
-          ..quadraticBezierTo(10, cy, 0, cy + 25 * k)
-          ..close(),
-        fillPaint(dark),
-      )
-      ..drawPath(
-        Path()
-          ..moveTo(34, top + 3)
-          ..quadraticBezierTo(48, top - 22, 64, top + 4)
-          ..close(),
-        fillPaint(dark),
-      );
+    _plush(
+      Path()
+        ..moveTo(tailBase, cy)
+        ..lineTo(0, cy - 25 * k)
+        ..quadraticBezierTo(10, cy, 0, cy + 25 * k)
+        ..close(),
+      dark,
+    );
+    _plush(
+      Path()
+        ..moveTo(34, top + 3)
+        ..quadraticBezierTo(48, top - 22, 64, top + 4)
+        ..close(),
+      dark,
+    );
 
     _drawBody(body);
     _pattern(
@@ -737,15 +739,15 @@ class _Scene {
 
     // frente: nadadeira lateral, que cresce com o músculo
     final m = look.muscle.index;
-    canvas
-      ..save()
-      ..translate(44, cy + 8 * k)
-      ..rotate(-.5)
-      ..drawOval(
-        Rect.fromCenter(center: Offset.zero, width: 17 + 4.5 * m, height: 9 + 3.0 * m),
-        fillPaint(dark),
-      )
-      ..restore();
+    final fin = Offset(44, cy + 8 * k);
+    _plush(
+      _rotated(
+        ovalPath(fin.dx, fin.dy, (17 + 4.5 * m) / 2, (9 + 3.0 * m) / 2),
+        fin,
+        -.5,
+      ),
+      dark,
+    );
 
     final bubble = strokePaint(Colors.white.withValues(alpha: .85), 1.4);
     canvas
@@ -792,34 +794,30 @@ class _Scene {
     );
 
     // atrás: pernas, rabo, chifrinhos e orelhas
-    final legs = fillPaint(dark);
     final legX = 12.5 + (vx - 1) * 10;
     for (final x in [50 - legX, 50 + legX]) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(x, 91), width: 9, height: 10),
-          const Radius.circular(3),
-        ),
-        legs,
-      );
+      _plush(_rrect(Offset(x, 91), 9, 10, 3), dark, dim: .06);
     }
-    canvas
-      ..drawLine(Offset(50 + bw - 1, 78), Offset(50 + bw + 10, 90), strokePaint(p, 3))
-      ..drawCircle(Offset(50 + bw + 11, 91), 3, fillPaint(dark));
+    canvas.drawLine(
+      Offset(50 + bw - 1, 78),
+      Offset(50 + bw + 10, 90),
+      strokePaint(p, 3),
+    );
+    _plush(ovalPath(50 + bw + 11, 91, 3, 3), dark, dim: .06);
     for (final left in const [true, false]) {
       final x = left ? 42.0 : 58.0;
       final dir = left ? -1.0 : 1.0;
-      canvas
-        ..drawLine(Offset(x, 16), Offset(x + dir * 2, 6), strokePaint(dark, 3))
-        ..drawCircle(Offset(x + dir * 2, 5.5), 3, fillPaint(dark))
-        ..save()
-        ..translate(left ? 28 : 72, 26)
-        ..rotate(left ? -.6 : .6)
-        ..drawOval(
-          Rect.fromCenter(center: Offset.zero, width: 11, height: 7),
-          fillPaint(dark),
-        )
-        ..restore();
+      canvas.drawLine(
+        Offset(x, 16),
+        Offset(x + dir * 2, 6),
+        strokePaint(dark, 3),
+      );
+      _plush(ovalPath(x + dir * 2, 5.5, 3, 3), dark, dim: .06);
+      final ear = Offset(left ? 28 : 72, 26);
+      _plush(
+        _rotated(ovalPath(ear.dx, ear.dy, 5.5, 3.5), ear, left ? -.6 : .6),
+        dark,
+      );
     }
 
     _drawBody(body);
@@ -831,11 +829,8 @@ class _Scene {
 
     // frente: focinho e narinas
     final nostril = fillPaint(petInk.withValues(alpha: .55));
+    _plush(ovalPath(50, 38, 12.5, 7.5), s, dim: .06);
     canvas
-      ..drawOval(
-        Rect.fromCenter(center: const Offset(50, 38), width: 25, height: 15),
-        fillPaint(s),
-      )
       ..drawCircle(const Offset(46, 37), 1.3, nostril)
       ..drawCircle(const Offset(54, 37), 1.3, nostril);
 
@@ -861,98 +856,36 @@ class _Scene {
   }
 
   // ------------------------------------------------------------- coelho
-  // Protótipo em aquarela: contorno de tinta sépia, cor em lavagens e uma
-  // jaquetinha azul. Os pincéis ficam em pet_watercolor.dart.
+  // Um bicho de pelúcia: cabeçona redonda, orelhas compridas que caem com o
+  // humor, rabinho de algodão. Cada peça leva volume por [_plush].
 
-  void _shape(
-    Canvas canvas,
-    Path path,
-    Color color, {
-    required int seed,
-    double line = 1.0,
-    double alpha = .78,
-    double grain = 1,
-    bool edge = true,
-    bool opaque = true,
-  }) => paintShape(
-    canvas,
-    path,
-    color,
-    seed: seed,
-    line: line,
-    alpha: alpha,
-    grain: grain,
-    edge: edge,
-    opaque: opaque,
-    lite: lite,
-  );
-
-  void _wash(
-    Canvas canvas,
-    Path path,
-    Color color, {
-    required int seed,
-    double alpha = .78,
-    double grain = 1,
-    bool edge = true,
-    bool opaque = true,
-  }) => wash(
-    canvas,
-    path,
-    color,
-    seed: seed,
-    alpha: alpha,
-    grain: grain,
-    edge: edge,
-    opaque: opaque,
-    lite: lite,
-  );
-
-  /// Com papel de fundo próprio, a menos que um cenário da loja esteja ligado.
-  bool get _paper =>
-      dna.bodyType == BodyType.bunny && loadout.background == null;
-
-  Path _rotated(Path path, Offset center, double angle) => path.transform(
+  Path _rotated(Path path, Offset pivot, double angle) => path.transform(
     (Matrix4.identity()
-          ..translateByDouble(center.dx, center.dy, 0, 1)
+          ..translateByDouble(pivot.dx, pivot.dy, 0, 1)
           ..rotateZ(angle)
-          ..translateByDouble(-center.dx, -center.dy, 0, 1))
+          ..translateByDouble(-pivot.dx, -pivot.dy, 0, 1))
         .storage,
   );
 
-  /// Orelha em forma de folha, com a base na origem e a ponta para cima.
-  Path _earShape(double length, double width) => Path()
-    ..moveTo(-width * .5, 0)
-    ..cubicTo(-width * .95, -length * .35, -width * .55, -length * .9, 0, -length)
-    ..cubicTo(width * .55, -length * .9, width * .95, -length * .35, width * .5, 0)
-    ..close();
-
   _Anchors _rabbit() {
-    final k = dna.seed & 0xffff;
-    final rx = 19.5 * vx * tune.width;
-    final ry = 20.0 + (vy - 1) * 10;
-    final cy = 91 - ry;
-    final headRx = 16.5 + (vx - 1) * 3;
-    final headRy = 13.5 * tune.height;
+    final rx = 19.8 * vx * tune.width;
+    final ry = 18.0 + (vy - 1) * 10;
+    final cy = 89 - ry;
+    final headRx = 20.7 + (vx - 1) * 3;
+    final headRy = 18 * tune.height;
+    const headCy = 46.8;
     final torso = ovalPath(50, cy, rx, ry);
-    final head = ovalPath(50, 38, headRx, headRy);
-    final bellyColor = Color.lerp(p, s, dna.pattern == PetPattern.none ? .4 : 1)!;
-    final foot = Color.lerp(p, s, .35)!;
-    const jacketBlue = Color(0xFF5E8FCB);
-    const brass = Color(0xFFC9A24B);
+    final head = ovalPath(50, headCy, headRx, headRy);
 
     // atrás: rabinho de algodão e orelhas
-    _shape(
-      canvas,
-      ovalPath(50 + rx * .92, 85, 5.4, 5),
-      s,
-      seed: k + 1,
-      line: .9,
+    _plush(
+      ovalPath(50 + rx * .88, 82.5, 5.4, 5.4),
+      Color.lerp(p, s, .7)!,
+      dim: .05,
     );
-
     final droop = switch (look.mood) {
-      PetMood.sad || PetMood.tired || PetMood.sleepy => 1.2,
-      PetMood.sick => 1.3,
+      PetMood.sad || PetMood.tired || PetMood.sleepy => 1.0,
+      PetMood.sick => 1.15,
       _ => 0.0,
     };
     final lift = switch (look.mood) {
@@ -963,256 +896,56 @@ class _Scene {
     for (final left in const [true, false]) {
       final dir = left ? -1.0 : 1.0;
       final angle = dir * (droop > 0 ? droop : lift + dir * -tune.spread * .04);
-      final length = 24 * tune.ear * (droop > 0 ? .88 : 1);
-      final base = Offset(50 + dir * 8.2, 29);
-      final outer = _rotated(_earShape(length, 9.5).shift(base), base, angle);
-      final inner = _rotated(
-        _earShape(length * .78, 4.8).shift(base.translate(0, -length * .06)),
-        base,
+      final pivot = Offset(50 + dir * 10, 42);
+      final len = tune.ear * (droop > 0 ? .9 : 1);
+      Path ear(double w, double h, double up) => _rotated(
+        ovalPath(pivot.dx, pivot.dy - up * len, w, h * len),
+        pivot,
         angle,
       );
-      _shape(canvas, outer, p, seed: k + (left ? 2 : 3), line: 1.05);
-      _wash(
-        canvas,
-        inner,
-        const Color(0xFFE9A9A0),
-        seed: k + (left ? 4 : 5),
-        alpha: .6,
-        grain: 0,
-        edge: false,
-        opaque: false,
-      );
+      _plush(ear(7.2, 17.5, 16.5), p);
+      canvas.drawPath(ear(3.3, 11.5, 15), fillPaint(petInner));
     }
 
-    // corpo e pezinhos
-    _shape(canvas, torso, p, seed: k + 6, line: 1.1);
-    final footSpread = 8 + (vx - 1) * 5;
-    for (final x in [50 - footSpread, 50 + footSpread]) {
-      _shape(
-        canvas,
-        ovalPath(x, 89.6, 8, 3.8),
-        foot,
-        seed: k + 7 + x.toInt(),
-        line: .95,
-      );
-      for (final dx in const [-2.4, 2.4]) {
-        inkLine(
-          canvas,
-          Offset(x + dx, 90.6),
-          Offset(x + dx * 1.05, 92.9),
-          seed: k + 11 + x.toInt() + dx.toInt(),
-          width: .55,
-          alpha: .5,
-          bend: .6,
-        );
-      }
-    }
-
-    // jaquetinha azul aberta na frente, mostrando a barriguinha
-    final jacket = Path.combine(
-      PathOperation.intersect,
+    // corpo, barriguinha, pezinhos e cabeça
+    _drawBody(torso);
+    _pattern(
       torso,
-      Path()..addRect(const Rect.fromLTRB(0, 54, 100, 86.5)),
+      bellyCenter: Offset(50, cy + 4),
+      bellySize: Offset(rx * .58, ry * .62),
     );
-    _shape(canvas, jacket, jacketBlue, seed: k + 20, line: 1.1, alpha: .82);
-    final gapHalf = 4.0 + (vx - 1) * 2;
-    _shape(
-      canvas,
-      Path()
-        ..moveTo(50 - gapHalf, 54)
-        ..quadraticBezierTo(50 - gapHalf - 1.2, 70, 50 - gapHalf, 86.5)
-        ..lineTo(50 + gapHalf, 86.5)
-        ..quadraticBezierTo(50 + gapHalf + 1.2, 70, 50 + gapHalf, 54)
-        ..close(),
-      bellyColor,
-      seed: k + 21,
-      line: .85,
-      alpha: .92,
-      grain: .5,
-    );
-    for (final dir in const [-1.0, 1.0]) {
-      final edge = 50 + dir * gapHalf;
-      _shape(
-        canvas,
-        Path()
-          ..moveTo(edge - dir * .4, 53.6)
-          ..lineTo(edge + dir * 6.4, 56.6)
-          ..lineTo(edge + dir * .7, 64)
-          ..close(),
-        shade(jacketBlue, -.07),
-        seed: k + (dir < 0 ? 22 : 23),
-        line: .85,
-        alpha: .85,
-        grain: .4,
-      );
+    final footSpread = 10.5 + (vx - 1) * 6;
+    for (final x in [50 - footSpread, 50 + footSpread]) {
+      _plush(ovalPath(x, 88.2, 9, 4.6), shade(p, -.03), dim: .06);
     }
-    final button = Paint()..color = brass.withValues(alpha: .92);
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = .45
-      ..color = watercolorInk.withValues(alpha: .7);
-    for (final y in const [67.0, 74.5, 81.5]) {
-      final at = Offset(50 + gapHalf + 3.4, y);
-      canvas
-        ..drawCircle(at, 1.2, button)
-        ..drawCircle(at, 1.2, ring);
-    }
-
-    // mangas caídas e patinhas
-    for (final left in const [true, false]) {
-      final dir = left ? -1.0 : 1.0;
-      final sx = 50 + dir * (rx + 1.2);
-      final sleeve = _rotated(
-        ovalPath(sx, 70, 4.8, 12.6),
-        Offset(sx, 70),
-        -dir * .1,
-      );
-      _shape(
-        canvas,
-        sleeve,
-        jacketBlue,
-        seed: k + (left ? 24 : 25),
-        line: 1.0,
-        alpha: .84,
-      );
-      _shape(
-        canvas,
-        ovalPath(sx + dir * 1.4, 83.8, 3.3, 3.1),
-        p,
-        seed: k + (left ? 26 : 27),
-        line: .9,
-      );
-    }
-
-    // cabeça, focinho e as marcas do padrão
-    _shape(canvas, head, p, seed: k + 30, line: 1.15);
-    _bunnyMarks(head, k);
-    _wash(
-      canvas,
-      ovalPath(50, 44, 8.6, 6.2),
-      s,
-      seed: k + 31,
-      alpha: .75,
-      grain: 0,
-      edge: false,
-      opaque: false,
+    _plush(head, p);
+    // Manchas e listras ficam também na cabeça (a barriguinha só no corpo).
+    if (dna.pattern != PetPattern.belly) _pattern(head);
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(50, 51.3), width: 4.2, height: 3),
+      fillPaint(const Color(0xFFE58AA0)),
     );
-    _shape(
-      canvas,
-      ovalPath(50, 41.6, 2.3, 1.6),
-      const Color(0xFFE08C9A),
-      seed: k + 32,
-      line: .6,
-      alpha: .9,
-      grain: 0,
-      edge: false,
-      opaque: false,
-    );
-    inkLine(
-      canvas,
-      const Offset(50, 43.1),
-      const Offset(50, 44.8),
-      seed: k + 33,
-      width: .5,
-      alpha: .6,
-      bend: .3,
-    );
-    // bigodes finos, de tinta, e uns fios de pelo nas bochechas
-    var n = 0;
-    for (final dir in const [-1.0, 1.0]) {
-      for (final (dy, tip) in const [(-1.0, -4.0), (.8, .0), (2.6, 4.2)]) {
-        inkLine(
-          canvas,
-          Offset(50 + dir * 6.5, 44 + dy),
-          Offset(50 + dir * 23, 41 + dy + tip),
-          seed: k + 40 + n++,
-          width: .5,
-          alpha: .55,
-          bend: 1.8,
-        );
-      }
-      for (final dy in const [0.0, 2.2, 4.4]) {
-        inkLine(
-          canvas,
-          Offset(50 + dir * 13.4, 39 + dy),
-          Offset(50 + dir * 15.6, 41.8 + dy),
-          seed: k + 50 + n++,
-          width: .45,
-          alpha: .3,
-          bend: .5,
-        );
-      }
-    }
 
     return _Anchors(
       face: FaceSpec(
         eyes: [
-          Offset(42.5 - tune.spread, 37),
-          Offset(57.5 + tune.spread, 37),
+          Offset(41 - tune.spread, headCy),
+          Offset(59 + tune.spread, headCy),
         ],
-        eyeRadius: 2.6,
-        mouth: const Offset(50, 46.2),
-        mouthWidth: 5.6,
-        cheeks: const [Offset(37.8, 43.4), Offset(62.2, 43.4)],
-        cheekRadius: 3.4,
+        eyeRadius: 3.3,
+        mouth: const Offset(50, 54.6),
+        mouthWidth: 6,
+        cheeks: const [Offset(36, 53.6), Offset(64, 53.6)],
+        cheekRadius: 3.8,
       ),
-      headTop: const Offset(50, 24),
-      neck: const Offset(50, 54),
-      neckHalf: 12 + (vx - 1) * 8,
+      headTop: const Offset(50, 28.8),
+      neck: const Offset(50, 64),
+      neckHalf: 15 + (vx - 1) * 8,
       lid: p,
-      reach: 30,
+      shoulders: (Offset(50 - rx, 68), Offset(50 + rx, 68)),
+      abs: Offset(50, cy + 4),
+      reach: 28,
     );
-  }
-
-  /// Manchas e listras do coelho: ficam na cabeça, porque o corpo está de
-  /// jaqueta. As listras são traços de tinta na testa, como num gato rajado.
-  void _bunnyMarks(Path head, int k) {
-    final bounds = head.getBounds();
-    final tint = shade(p, -.2);
-    canvas
-      ..save()
-      ..clipPath(head);
-    switch (dna.pattern) {
-      case PetPattern.none || PetPattern.belly:
-        break;
-      case PetPattern.spots:
-        final rnd = math.Random(dna.seed ^ 0x2a2a);
-        for (final at in [
-          Offset(bounds.left + bounds.width * .22, bounds.top + bounds.height * .3),
-          Offset(bounds.left + bounds.width * .78, bounds.top + bounds.height * .22),
-          Offset(bounds.left + bounds.width * .62, bounds.top + bounds.height * .78),
-        ]) {
-          _wash(
-            canvas,
-            ovalPath(at.dx, at.dy, 3 + rnd.nextDouble() * 1.4, 2.6 + rnd.nextDouble()),
-            tint,
-            seed: k + at.dx.toInt(),
-            alpha: .5,
-            grain: 0,
-            edge: false,
-            opaque: false,
-          );
-        }
-      case PetPattern.stripes:
-        for (var i = -1; i <= 1; i++) {
-          _wash(
-            canvas,
-            Path()
-              ..moveTo(50 + i * 5 - 1.2, bounds.top)
-              ..lineTo(50 + i * 5 + 1.2, bounds.top)
-              ..lineTo(50 + i * 4.4 + .8, bounds.top + 8)
-              ..lineTo(50 + i * 4.4 - .8, bounds.top + 8)
-              ..close(),
-            tint,
-            seed: k + 60 + i,
-            alpha: .5,
-            grain: 0,
-            edge: false,
-            opaque: false,
-          );
-        }
-    }
-    canvas.restore();
   }
 
   // --------------------------------------------------------- acessórios
