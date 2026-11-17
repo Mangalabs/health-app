@@ -41,6 +41,27 @@ class ProfileRepository {
     );
   }
 
+  /// Ajustes do perfil: só o que for informado é enviado.
+  Future<Profile> updateSettings({
+    bool? bodyMirror,
+    int? dailyHydrationGoal,
+    double? healthFloorBmi,
+    Set<TrackedModule>? modules,
+  }) async {
+    final response = await _dio.patch(
+      '/profile',
+      data: {
+        'bodyMirror': ?bodyMirror,
+        'dailyHydrationGoal': ?dailyHydrationGoal,
+        'healthFloorBmi': ?healthFloorBmi,
+        if (modules != null) 'trackedModules': [for (final m in modules) m.api],
+      },
+    );
+    return Profile.fromJson(
+      Map<String, dynamic>.from(unwrap(response.data) as Map),
+    );
+  }
+
   /// Grava o "O que acompanhar" e o "Sobre você" (tudo opcional, menos os
   /// módulos) e marca o perfil como configurado.
   Future<Profile> savePreferences({

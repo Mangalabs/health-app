@@ -40,10 +40,21 @@ final dioProvider = Provider<Dio>((ref) {
 });
 
 /// Extrai uma mensagem amigável de um erro do Dio.
+/// Erro com uma mensagem já pronta para a pessoa ler (validação local etc.).
+class FriendlyException implements Exception {
+  const FriendlyException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 String apiErrorMessage(
   Object error, {
   String fallback = 'Algo deu errado. Tente novamente.',
 }) {
+  if (error is FriendlyException) return error.message;
   // `Future.wait` em records embrulha os erros; mostramos o primeiro.
   if (error is ParallelWaitError) {
     final errors = error.errors;

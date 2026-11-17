@@ -7,11 +7,12 @@ import '../../features/auth/forgot_password_screen.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
 import '../../features/home/home_screen.dart';
-import '../../features/home/placeholder_screen.dart';
 import '../../features/medications/medications_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/pet/pet_screen.dart';
+import '../../features/profile/profile_screen.dart';
 import '../../features/setup/setup_screen.dart';
+import '../../features/statistics/statistics_screen.dart';
 import '../../features/shell/app_shell.dart';
 import 'app_routes.dart';
 
@@ -98,10 +99,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [
             GoRoute(
               path: AppRoutes.statistics,
-              builder: (_, _) => const PlaceholderScreen(
-                title: 'Estatísticas',
-                subtitle: 'Gráficos de hábitos (Fase D).',
-              ),
+              builder: (_, _) => const StatisticsScreen(),
             ),
           ]),
           StatefulShellBranch(routes: [
@@ -113,11 +111,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [
             GoRoute(
               path: AppRoutes.profile,
-              builder: (_, _) => const PlaceholderScreen(
-                title: 'Perfil',
-                subtitle: 'Dados e metas (Fase E).',
-                showSignOut: true,
-              ),
+              builder: (_, _) => const ProfileScreen(),
             ),
           ]),
         ],

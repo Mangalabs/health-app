@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models/app_user.dart';
+import '../../core/api/api_client.dart' show FriendlyException;
 import '../../core/models/body_goal.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/theme/app_colors.dart';
@@ -11,6 +12,7 @@ import '../../widgets/app_input.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/run_action.dart';
 import '../auth/auth_controller.dart';
+import '../goals/goal_dialogs.dart';
 import '../goals/goals_models.dart';
 import '../goals/goals_repository.dart';
 import '../health/health_providers.dart';
@@ -122,16 +124,15 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     super.dispose();
   }
 
-  /// "47,36", "50" ou "62,5": sem zeros sobrando e com vírgula.
-  String _fmt(double kg) => kg
-      .toStringAsFixed(2)
-      .replaceFirst(RegExp(r'\.?0+$'), '')
-      .replaceAll('.', ',');
+  String _fmt(double kg) => formatKg(kg);
 
   void _leave() {
     final done = widget.onFinished;
     if (done != null) {
       done();
+    } else if (!widget.firstTime && context.canPop()) {
+      // Veio do Perfil: volta para lá.
+      context.pop();
     } else {
       context.go(AppRoutes.home);
     }
@@ -164,37 +165,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     return heightError == null && weightError == null && targetError == null;
   }
 
-  Future<bool> _confirmBelowFloor(double floorKg, String? message) async {
-    final kg = _fmt(floorKg);
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const ValueKey('floor-dialog'),
-        title: const Text('Cuidado com o peso meta'),
-        content: Text(
-          message?.isNotEmpty == true
-              ? message!
-              : 'Esse peso fica abaixo do mínimo saudável para a sua altura '
-                    '($kg kg). Você pode seguir, mas as moedas vão só até $kg kg. '
-                    'Se comer ou o peso estiver difícil, conversar com um '
-                    'profissional de saúde pode ajudar.',
-        ),
-        actions: [
-          TextButton(
-            key: const ValueKey('floor-adjust'),
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Ajustar meta'),
-          ),
-          TextButton(
-            key: const ValueKey('floor-continue'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Continuar assim'),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
-  }
+  Future<bool> _confirmBelowFloor(double floorKg, String? message) =>
+      confirmBelowFloor(context, floorKg, message);
 
   /// [skip] guarda só os módulos e ignora o resto.
   Future<void> _finish({required bool skip}) async {
@@ -251,7 +223,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         } on TargetBelowFloor catch (e) {
           // O servidor conhece o piso mesmo quando o app não tinha a altura.
           if (!await _confirmBelowFloor(e.floorKg, e.message)) {
-            throw Exception('Escolha outro peso meta para continuar.');
+            throw const FriendlyException('Escolha outro peso meta para continuar.');
           }
           await goals.createWeightGoal(target, confirmBelowFloor: true);
         }

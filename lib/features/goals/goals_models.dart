@@ -111,6 +111,7 @@ class ActivityDay {
     required this.tasksDone,
     required this.anyHabit,
     required this.restDay,
+    this.tasks = const [],
   });
 
   final String dayKey;
@@ -118,6 +119,19 @@ class ActivityDay {
   final int tasksDone;
   final bool anyHabit;
   final bool restDay;
+
+  /// Detalhe de cada tarefa do dia (água em ml, doses, treino).
+  final List<DailyTask> tasks;
+
+  bool get complete => tasksTotal > 0 && tasksDone >= tasksTotal;
+
+  /// A tarefa [key] nesse dia, se ela existia.
+  DailyTask? task(DailyTaskKey key) {
+    for (final t in tasks) {
+      if (t.key == key) return t;
+    }
+    return null;
+  }
 
   static ActivityDay? tryParse(Map<String, dynamic> json) {
     final key = json['dayKey'] as String?;
@@ -128,6 +142,10 @@ class ActivityDay {
       tasksDone: (json['tasksDone'] as num?)?.toInt() ?? 0,
       anyHabit: (json['anyHabit'] as bool?) ?? false,
       restDay: (json['restDay'] as bool?) ?? false,
+      tasks: [
+        for (final t in (json['tasks'] as List?) ?? const [])
+          ?DailyTask.tryParse(Map<String, dynamic>.from(t as Map)),
+      ],
     );
   }
 }
