@@ -23,6 +23,10 @@ final exerciseTodayProvider = FutureProvider.autoDispose<ExerciseLog?>(
   (ref) => ref.watch(healthRepositoryProvider).exerciseToday(),
 );
 
+final mealsTodayProvider = FutureProvider.autoDispose<List<MealLog>>(
+  (ref) => ref.watch(healthRepositoryProvider).mealsToday(),
+);
+
 final weightHistoryProvider = FutureProvider.autoDispose<List<WeightLog>>(
   (ref) => ref.watch(healthRepositoryProvider).weightHistory(),
 );
@@ -42,6 +46,7 @@ void refreshHome(WidgetRef ref) {
   ref.invalidate(medicationsTodayProvider);
   ref.invalidate(hydrationTodayProvider);
   ref.invalidate(exerciseTodayProvider);
+  ref.invalidate(mealsTodayProvider);
   ref.invalidate(weightHistoryProvider);
   ref.invalidate(gamificationProvider);
   ref.invalidate(dailyGoalProvider);

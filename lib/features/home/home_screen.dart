@@ -7,6 +7,7 @@ import '../health/health_providers.dart';
 import 'widgets/daily_goal_card.dart';
 import 'widgets/exercise_card.dart';
 import 'widgets/home_header.dart';
+import 'widgets/meals_card.dart';
 import 'widgets/medications_card.dart';
 import 'widgets/setup_banner.dart';
 import 'widgets/water_card.dart';
@@ -26,6 +27,7 @@ class HomeScreen extends ConsumerWidget {
       const DailyGoalCard(),
       if (tracks.contains(TrackedModule.medication)) const MedicationsCard(),
       if (tracks.contains(TrackedModule.hydration)) const WaterCard(),
+      if (tracks.contains(TrackedModule.meals)) const MealsCard(),
       if (tracks.contains(TrackedModule.exercise)) const ExerciseCard(),
       if (tracks.contains(TrackedModule.weight)) const WeightCard(),
     ];

@@ -72,6 +72,23 @@ class HealthRepository {
         data: {'amountMl': amountMl, 'loggedAt': _nowIso()},
       );
 
+  // Refeições (só a marcação de que comeu)
+  Future<List<MealLog>> mealsToday() async {
+    final response = await _dio
+        .get('/meals/daily', queryParameters: {'date': dayKey(DateTime.now())});
+    return _asList(response.data)
+        .map(MealLog.tryParse)
+        .whereType<MealLog>()
+        .toList();
+  }
+
+  Future<void> logMeal(MealType type) => _dio.post(
+        '/meals',
+        data: {'mealType': type.api, 'loggedAt': _nowIso()},
+      );
+
+  Future<void> removeMeal(String id) => _dio.delete('/meals/$id');
+
   // Exercício
   Future<ExerciseLog?> exerciseToday() async {
     final response = await _dio

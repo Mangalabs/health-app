@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart' show IconData, Icons;
+
 /// Os `Decimal` do Prisma chegam como string no JSON.
 double _toDouble(Object? value) => switch (value) {
       num n => n.toDouble(),
@@ -77,6 +79,42 @@ class MedicationLog {
       status: status,
       loggedAt: loggedAt,
     );
+  }
+}
+
+/// Tipo de refeição marcada. O app só registra que a pessoa comeu.
+enum MealType {
+  breakfast('BREAKFAST', 'Café da manhã', Icons.free_breakfast_outlined),
+  lunch('LUNCH', 'Almoço', Icons.lunch_dining_outlined),
+  dinner('DINNER', 'Jantar', Icons.dinner_dining_outlined),
+  snack('SNACK', 'Lanche', Icons.cookie_outlined);
+
+  const MealType(this.api, this.label, this.icon);
+  final String api;
+  final String label;
+  final IconData icon;
+
+  static MealType? fromApi(String? value) {
+    for (final type in values) {
+      if (type.api == value) return type;
+    }
+    return null;
+  }
+}
+
+class MealLog {
+  const MealLog({required this.id, required this.type, required this.loggedAt});
+
+  final String id;
+  final MealType type;
+  final DateTime loggedAt;
+
+  static MealLog? tryParse(Map<String, dynamic> json) {
+    final type = MealType.fromApi(json['mealType'] as String?);
+    final loggedAt = DateTime.tryParse((json['loggedAt'] as String?) ?? '');
+    final id = json['id'] as String?;
+    if (type == null || loggedAt == null || id == null) return null;
+    return MealLog(id: id, type: type, loggedAt: loggedAt);
   }
 }
 
