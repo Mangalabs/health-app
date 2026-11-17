@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/models/body_goal.dart';
+import '../auth/auth_controller.dart';
 import '../health/health_providers.dart';
+import 'widgets/daily_goal_card.dart';
 import 'widgets/exercise_card.dart';
 import 'widgets/home_header.dart';
 import 'widgets/medications_card.dart';
+import 'widgets/setup_banner.dart';
 import 'widgets/water_card.dart';
 import 'widgets/weight_card.dart';
 
@@ -13,6 +17,19 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(authControllerProvider).user?.profile;
+    final tracks = profile?.activeModules ?? TrackedModule.legacyDefaults;
+
+    // Cada card só aparece se a pessoa escolheu acompanhar aquilo.
+    final cards = <Widget>[
+      if (profile != null && !profile.setupCompleted) const SetupBanner(),
+      const DailyGoalCard(),
+      if (tracks.contains(TrackedModule.medication)) const MedicationsCard(),
+      if (tracks.contains(TrackedModule.hydration)) const WaterCard(),
+      if (tracks.contains(TrackedModule.exercise)) const ExerciseCard(),
+      if (tracks.contains(TrackedModule.weight)) const WeightCard(),
+    ];
+
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
@@ -29,16 +46,12 @@ class HomeScreen extends ConsumerWidget {
               constraints: const BoxConstraints(maxWidth: 448),
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 32, 16, 32),
-                children: const [
-                  HomeHeader(),
-                  SizedBox(height: 24),
-                  MedicationsCard(),
-                  SizedBox(height: 24),
-                  WaterCard(),
-                  SizedBox(height: 24),
-                  ExerciseCard(),
-                  SizedBox(height: 24),
-                  WeightCard(),
+                children: [
+                  const HomeHeader(),
+                  for (final card in cards) ...[
+                    const SizedBox(height: 24),
+                    card,
+                  ],
                 ],
               ),
             ),

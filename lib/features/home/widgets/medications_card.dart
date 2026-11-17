@@ -43,7 +43,7 @@ class _MedicationsCardState extends ConsumerState<MedicationsCard> {
     );
     if (ok) {
       ref.invalidate(medicationsTodayProvider);
-      ref.invalidate(gamificationProvider);
+      refreshProgress(ref);
     }
     if (mounted) setState(() => _busyId = null);
   }

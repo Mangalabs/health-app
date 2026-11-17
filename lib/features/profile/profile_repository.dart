@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/app_user.dart';
+import '../../core/models/body_goal.dart';
 import '../pet/pet_dna.dart';
 
 class ProfileRepository {
@@ -35,6 +36,33 @@ class ProfileRepository {
       if (timezone == null || error.response?.statusCode != 400) rethrow;
       response = await send(null);
     }
+    return Profile.fromJson(
+      Map<String, dynamic>.from(unwrap(response.data) as Map),
+    );
+  }
+
+  /// Grava o "O que acompanhar" e o "Sobre você" (tudo opcional, menos os
+  /// módulos) e marca o perfil como configurado.
+  Future<Profile> savePreferences({
+    required Set<TrackedModule> modules,
+    int? heightCm,
+    BodyGoal? goal,
+    double? targetWeightKg,
+    bool? bodyMirror,
+    int? dailyHydrationGoal,
+  }) async {
+    final response = await _dio.patch(
+      '/profile',
+      data: {
+        'trackedModules': [for (final m in modules) m.api],
+        'heightCm': ?heightCm,
+        'bodyGoal': ?goal?.api,
+        'targetWeightKg': ?targetWeightKg,
+        'bodyMirror': ?bodyMirror,
+        'dailyHydrationGoal': ?dailyHydrationGoal,
+        'setupCompleted': true,
+      },
+    );
     return Profile.fromJson(
       Map<String, dynamic>.from(unwrap(response.data) as Map),
     );

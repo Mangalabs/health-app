@@ -34,7 +34,7 @@ class _WaterCardState extends ConsumerState<WaterCard> {
     );
     if (ok) {
       ref.invalidate(hydrationTodayProvider);
-      ref.invalidate(gamificationProvider);
+      refreshProgress(ref);
     }
     if (mounted) setState(() => _saving = false);
   }

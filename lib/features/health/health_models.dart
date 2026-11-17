@@ -124,6 +124,7 @@ class GamificationStatus {
     required this.progressPercentage,
     required this.streakDays,
     required this.maxStreakDays,
+    this.coins = 0,
   });
 
   final int totalXp;
@@ -133,6 +134,7 @@ class GamificationStatus {
   final int progressPercentage;
   final int streakDays;
   final int maxStreakDays;
+  final int coins;
 
   factory GamificationStatus.fromJson(Map<String, dynamic> json) {
     int read(String key, [int fallback = 0]) =>
@@ -145,6 +147,7 @@ class GamificationStatus {
       progressPercentage: read('progressPercentage'),
       streakDays: read('streakDays'),
       maxStreakDays: read('maxStreakDays'),
+      coins: read('coins'),
     );
   }
 }

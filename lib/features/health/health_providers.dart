@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../goals/goals_repository.dart';
 import 'health_models.dart';
 import 'health_repository.dart';
 
@@ -30,6 +31,12 @@ final gamificationProvider = FutureProvider.autoDispose<GamificationStatus>(
   (ref) => ref.watch(healthRepositoryProvider).gamification(),
 );
 
+/// Depois de registrar um hábito: nível, sequência, moedas e meta do dia.
+void refreshProgress(WidgetRef ref) {
+  ref.invalidate(gamificationProvider);
+  ref.invalidate(dailyGoalProvider);
+}
+
 /// Puxar para atualizar na tela inicial.
 void refreshHome(WidgetRef ref) {
   ref.invalidate(medicationsTodayProvider);
@@ -37,4 +44,5 @@ void refreshHome(WidgetRef ref) {
   ref.invalidate(exerciseTodayProvider);
   ref.invalidate(weightHistoryProvider);
   ref.invalidate(gamificationProvider);
+  ref.invalidate(dailyGoalProvider);
 }

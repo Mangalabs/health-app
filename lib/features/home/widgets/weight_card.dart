@@ -66,7 +66,7 @@ class _WeightCardState extends ConsumerState<WeightCard> {
     if (ok) {
       _controller.clear();
       ref.invalidate(weightHistoryProvider);
-      ref.invalidate(gamificationProvider);
+      refreshProgress(ref);
     }
     if (mounted) setState(() => _saving = false);
   }

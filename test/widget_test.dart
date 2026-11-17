@@ -9,10 +9,15 @@ import 'package:healthy_app/features/auth/auth_controller.dart';
 import 'package:healthy_app/features/auth/auth_validators.dart';
 import 'package:healthy_app/widgets/app_button.dart';
 
-AppUser _user({String petName = 'Mel'}) => AppUser(
+AppUser _user({String petName = 'Mel', bool setup = true}) => AppUser(
       id: 'u1',
       email: 'a@b.com',
-      profile: Profile(id: 'p1', name: 'Ana', petName: petName),
+      profile: Profile(
+        id: 'p1',
+        name: 'Ana',
+        petName: petName,
+        setupCompleted: setup,
+      ),
     );
 
 void main() {

@@ -10,6 +10,7 @@ import '../../features/home/home_screen.dart';
 import '../../features/home/placeholder_screen.dart';
 import '../../features/medications/medications_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
+import '../../features/setup/setup_screen.dart';
 import '../../features/shell/app_shell.dart';
 import 'app_routes.dart';
 
@@ -30,7 +31,13 @@ String? resolveRedirect(AuthState auth, String location) {
     case AuthStatus.authenticated:
       final done = auth.user!.hasCompletedOnboarding;
       if (!done) return onOnboarding ? null : AppRoutes.onboarding;
-      if (onAuthRoute || onSplash || onOnboarding) return AppRoutes.home;
+      // Logo depois de escolher o pet vem "O que acompanhar?" e "Sobre você".
+      if (onOnboarding) {
+        return auth.user!.profile.setupCompleted
+            ? AppRoutes.home
+            : '${AppRoutes.setup}?first=1';
+      }
+      if (onAuthRoute || onSplash) return AppRoutes.home;
       return null;
   }
 }
@@ -67,6 +74,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.onboarding,
         builder: (_, _) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.setup,
+        builder: (_, state) => SetupScreen(
+          firstTime: state.uri.queryParameters['first'] == '1',
+        ),
       ),
       GoRoute(
         path: AppRoutes.medications,

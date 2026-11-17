@@ -39,7 +39,7 @@ class _ExerciseCardState extends ConsumerState<ExerciseCard> {
     );
     if (ok) {
       ref.invalidate(exerciseTodayProvider);
-      ref.invalidate(gamificationProvider);
+      refreshProgress(ref);
       _editing = false;
       _minutes = null;
     }
