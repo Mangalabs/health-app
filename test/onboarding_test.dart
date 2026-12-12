@@ -10,6 +10,8 @@ import 'package:healthy_app/core/theme/app_theme.dart';
 import 'package:healthy_app/core/utils/device_timezone.dart';
 import 'package:healthy_app/features/auth/auth_controller.dart';
 import 'package:healthy_app/features/onboarding/onboarding_screen.dart';
+import 'package:healthy_app/features/pet/mascot/mascot.dart';
+import 'package:healthy_app/features/pet/mascot/mascot_view.dart';
 import 'package:healthy_app/features/pet/pet_ai.dart';
 import 'package:healthy_app/features/pet/pet_dna.dart';
 import 'package:healthy_app/features/profile/profile_repository.dart';
@@ -99,6 +101,13 @@ class _FakeAi extends PetAiRepository {
   }
 }
 
+/// Espécies sem mascote ilustrado: só elas passam pelo passo de aparência.
+const _withoutMascot = [
+  PetSpecies.otter,
+  PetSpecies.fish,
+  PetSpecies.giraffe,
+];
+
 void main() {
   late _FakeAuth auth;
   late _FakeRepo repo;
@@ -108,6 +117,7 @@ void main() {
     WidgetTester tester, {
     String? timezone,
     bool aiAvailable = false,
+    bool mascots = false,
   }) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
@@ -124,6 +134,8 @@ void main() {
           authControllerProvider.overrideWith(() => auth),
           profileRepositoryProvider.overrideWithValue(repo),
           petAiRepositoryProvider.overrideWithValue(ai),
+          if (!mascots)
+            onboardingSpeciesProvider.overrideWithValue(_withoutMascot),
           deviceTimezoneProvider
               .overrideWithValue(() async => timezone ?? 'America/Sao_Paulo'),
         ],
@@ -157,15 +169,38 @@ void main() {
     await tapText(tester, 'Continuar');
   }
 
-  testWidgets('começa pela escolha da espécie, com as 5 opções', (tester) async {
-    await open(tester);
+  testWidgets('começa pela escolha entre os cinco mascotes', (tester) async {
+    await open(tester, mascots: true);
 
     expect(find.text('Escolha seu companheiro'), findsOneWidget);
-    for (final species in PetSpecies.values) {
-      expect(find.byKey(ValueKey('species-${species.api}')), findsOneWidget);
+    for (final mascot in Mascot.values) {
+      expect(
+        find.byKey(ValueKey('species-${mascot.species.api}')),
+        findsOneWidget,
+      );
     }
-    expect(find.text('Continuar'), findsOneWidget);
-    expect(find.bySemanticsLabel('Passo 1 de 3'), findsOneWidget);
+    for (final species in _withoutMascot) {
+      expect(find.byKey(ValueKey('species-${species.api}')), findsNothing);
+    }
+    expect(find.byType(MascotView), findsNWidgets(Mascot.values.length));
+    expect(find.bySemanticsLabel('Passo 1 de 2'), findsOneWidget);
+  });
+
+  testWidgets('mascote vai direto ao nome e é salvo sem ajustes', (
+    tester,
+  ) async {
+    await open(tester, mascots: true);
+
+    await tapKey(tester, 'species-BEAR');
+    await tapText(tester, 'Continuar');
+    expect(find.text('Deixe com a sua cara'), findsNothing);
+    expect(find.text('Dê um nome ao seu pet'), findsOneWidget);
+
+    await tapKey(tester, 'name-Cacau');
+    await tapText(tester, 'Começar');
+
+    expect(repo.calls.single.dna.species, PetSpecies.bear);
+    expect(auth.updated?.petSpecies, 'BEAR');
   });
 
   testWidgets('percorre os 3 passos e salva o pet escolhido', (tester) async {
@@ -227,11 +262,11 @@ void main() {
 
   testWidgets('sugestão de nome preenche o campo', (tester) async {
     await open(tester);
-    await tapKey(tester, 'species-DOG');
+    await tapKey(tester, 'species-FISH');
     await goToNameStep(tester);
 
-    await tapKey(tester, 'name-Thor');
-    expect(find.widgetWithText(TextField, 'Thor'), findsOneWidget);
+    await tapKey(tester, 'name-Nemo');
+    expect(find.widgetWithText(TextField, 'Nemo'), findsOneWidget);
   });
 
   testWidgets('voltar mantém as escolhas já feitas', (tester) async {
@@ -265,14 +300,14 @@ void main() {
   testWidgets('Surpreenda-me muda a aparência mas mantém a espécie',
       (tester) async {
     await open(tester);
-    await tapKey(tester, 'species-DOG');
+    await tapKey(tester, 'species-FISH');
     await goToNameStep(tester);
     await tester.enterText(find.byType(TextField), 'Rex');
     await tapText(tester, 'Começar');
     final before = repo.calls.single.dna;
 
     await open(tester);
-    await tapKey(tester, 'species-DOG');
+    await tapKey(tester, 'species-FISH');
     await tapText(tester, 'Continuar');
     await tapKey(tester, 'surprise');
     await tapText(tester, 'Continuar');
@@ -280,7 +315,7 @@ void main() {
     await tapText(tester, 'Começar');
     final after = repo.calls.single.dna;
 
-    expect(after.species, PetSpecies.dog);
+    expect(after.species, PetSpecies.fish);
     expect(after, isNot(before));
   });
 
@@ -326,7 +361,7 @@ void main() {
       bool aiAvailable = true,
     }) async {
       await open(tester, aiAvailable: aiAvailable);
-      await tapKey(tester, 'species-CAT');
+      await tapKey(tester, 'species-OTTER');
       await tapText(tester, 'Continuar');
     }
 
@@ -350,7 +385,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(ai.calls, hasLength(1));
-      expect(ai.calls.single.$1.species, PetSpecies.cat);
+      expect(ai.calls.single.$1.species, PetSpecies.otter);
       expect(ai.calls.single.$2.trim(), 'gatinha rosa de cílios longos');
       expect(find.byKey(const ValueKey('ai-description')), findsNothing);
       expect(find.byKey(const ValueKey('ai-applied')), findsOneWidget);
@@ -478,7 +513,10 @@ void main() {
       expect(ai.calls, hasLength(1));
 
       ai.hold!.complete(
-        PetAiResult(dna: PetDna.initial(PetSpecies.cat), suggestedName: null),
+        PetAiResult(
+          dna: PetDna.initial(PetSpecies.otter),
+          suggestedName: null,
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ai-description')), findsNothing);

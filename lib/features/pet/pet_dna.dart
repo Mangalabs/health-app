@@ -9,7 +9,11 @@ enum PetSpecies {
   otter('OTTER', 'Lontra', BodyType.upright, EarType.round),
   fish('FISH', 'Peixe', BodyType.fish, EarType.none),
   giraffe('GIRAFFE', 'Girafa', BodyType.tall, EarType.horns),
-  rabbit('RABBIT', 'Coelho', BodyType.bunny, EarType.long);
+  rabbit('RABBIT', 'Coelho', BodyType.bunny, EarType.long),
+  // Urso e raposa aparecem ilustrados (ver `mascot/mascot.dart`); o molde só
+  // serve ao desenho por código.
+  bear('BEAR', 'Urso', BodyType.sitting, EarType.round),
+  fox('FOX', 'Raposa', BodyType.sitting, EarType.pointy);
 
   const PetSpecies(this.api, this.label, this.bodyType, this.earType);
 

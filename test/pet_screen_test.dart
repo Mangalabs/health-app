@@ -9,6 +9,8 @@ import 'package:healthy_app/features/goals/goals_models.dart';
 import 'package:healthy_app/features/goals/goals_repository.dart';
 import 'package:healthy_app/features/health/health_models.dart';
 import 'package:healthy_app/features/health/health_providers.dart';
+import 'package:healthy_app/features/pet/mascot/mascot.dart';
+import 'package:healthy_app/features/pet/mascot/mascot_view.dart';
 import 'package:healthy_app/features/pet/pet_look.dart';
 import 'package:healthy_app/features/pet/pet_providers.dart';
 import 'package:healthy_app/features/pet/pet_screen.dart';
@@ -29,11 +31,12 @@ Profile _profile({
     TrackedModule.hydration,
     TrackedModule.exercise,
   },
+  String species = 'CAT',
 }) => Profile(
   id: 'p1',
   name: 'Ana',
   petName: 'Mel',
-  petSpecies: 'CAT',
+  petSpecies: species,
   petDna: const {'v': 1},
   trackedModules: modules,
   setupCompleted: true,
@@ -82,8 +85,9 @@ void main() {
     PetState? state,
     Profile? profile,
     DailyGoal? goal,
+    Size screen = const Size(412, 915),
   }) async {
-    tester.view.physicalSize = const Size(412, 915);
+    tester.view.physicalSize = screen;
     tester.view.devicePixelRatio = 1;
     // Sem animações contínuas: o pet não "respira" e o teste pode assentar.
     tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -180,7 +184,8 @@ void main() {
   });
 
   testWidgets('prévia do corpo: muda só a tela, avisa e dá para sair', (tester) async {
-    await open(tester);
+    // Volume e músculo só existem no desenho por código.
+    await open(tester, profile: _profile(species: 'OTTER'));
     expect(find.byKey(const ValueKey('preview-banner')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('preview-open')));
@@ -203,6 +208,130 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('preview-banner')), findsNothing);
     expect(find.text('Estou feliz! Obrigado por cuidar de nós.'), findsOneWidget);
+  });
+
+  MascotExpression faceShown(WidgetTester tester) =>
+      tester.widget<MascotView>(find.byType(MascotView)).expression;
+
+  String asset(WidgetTester tester, String key) =>
+      (tester.widget<Image>(find.byKey(ValueKey(key))).image as ResizeImage)
+          .imageProvider
+          .toString();
+
+  Future<void> tapChip(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(ValueKey(key)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey(key)));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('mascote: rosto vem do humor, sem loja nem prévia de corpo', (
+    tester,
+  ) async {
+    await open(tester, state: _state(look: const PetLook(mood: PetMood.proud)));
+
+    expect(faceShown(tester), MascotExpression.happy);
+    expect(find.byKey(const ValueKey('shop-open')), findsNothing);
+    expect(find.byKey(const ValueKey('preview-open')), findsNothing);
+    expect(find.byKey(const ValueKey('coin-chip')), findsOneWidget);
+  });
+
+  testWidgets('mascote: dias sem registro não viram cara triste', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      state: _state(
+        vitality: PetVitality.pale,
+        look: const PetLook(mood: PetMood.sad),
+      ),
+    );
+    expect(faceShown(tester), MascotExpression.normal);
+  });
+
+  testWidgets('mascote: carinho deixa o rosto apaixonado e depois passa', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('pet-stage')));
+    await tester.pump();
+    expect(faceShown(tester), MascotExpression.inLove);
+
+    await tester.pump(const Duration(seconds: 3));
+    expect(faceShown(tester), MascotExpression.excited);
+  });
+
+  testWidgets('mascote: testar expressões troca só a cabeça e dá para sair', (
+    tester,
+  ) async {
+    await open(tester, profile: _profile(species: 'FOX'));
+    final body = asset(tester, 'mascot-body');
+
+    await tester.tap(find.byKey(const ValueKey('try-on-open')));
+    await tester.pumpAndSettle();
+    await tapChip(tester, 'expression-sleeping');
+
+    expect(faceShown(tester), MascotExpression.sleeping);
+    expect(
+      asset(tester, 'mascot-head'),
+      contains('raposa/expressions/dormindo'),
+    );
+    expect(asset(tester, 'mascot-body'), body);
+
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('preview-close')));
+    await tester.pumpAndSettle();
+    expect(faceShown(tester), MascotExpression.excited);
+  });
+
+  testWidgets('mascote: testar roupas troca só o corpo e dá para sair', (
+    tester,
+  ) async {
+    await open(tester, profile: _profile(species: 'BEAR'));
+    expect(asset(tester, 'mascot-body'), contains('urso/bodies/casual'));
+    final head = asset(tester, 'mascot-head');
+
+    await tester.tap(find.byKey(const ValueKey('try-on-open')));
+    await tester.pumpAndSettle();
+
+    for (final (outfit, file) in const [
+      (MascotOutfit.exercise, 'exercicio'),
+      (MascotOutfit.pajamas, 'pijama'),
+    ]) {
+      await tapChip(tester, 'outfit-${outfit.name}');
+      expect(asset(tester, 'mascot-body'), contains('urso/bodies/$file'));
+      expect(asset(tester, 'mascot-head'), head);
+    }
+
+    // Trocar o rosto não mexe na roupa escolhida.
+    await tapChip(tester, 'expression-laughing');
+    expect(asset(tester, 'mascot-body'), contains('urso/bodies/pijama'));
+
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('preview-close')));
+    await tester.pumpAndSettle();
+    expect(asset(tester, 'mascot-body'), contains('urso/bodies/casual'));
+    expect(asset(tester, 'mascot-head'), head);
+  });
+
+  testWidgets('mascote: cabe em celular pequeno, comum e tablet', (
+    tester,
+  ) async {
+    for (final screen in const [
+      Size(320, 568),
+      Size(412, 915),
+      Size(800, 1280),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, profile: _profile(species: 'RABBIT'), screen: screen);
+      expect(tester.takeException(), isNull, reason: '$screen');
+      final mascot = tester.getRect(find.byType(MascotView));
+      expect(mascot.left, greaterThanOrEqualTo(0), reason: '$screen');
+      expect(mascot.right, lessThanOrEqualTo(screen.width), reason: '$screen');
+      expect(mascot.width, mascot.height, reason: '$screen');
+    }
   });
 
   test('cada tarefa tem uma necessidade com nome carinhoso', () {

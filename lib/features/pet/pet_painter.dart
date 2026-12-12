@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'mascot/mascot.dart';
+import 'mascot/mascot_view.dart';
 import 'pet_dna.dart';
 import 'pet_cosmetics.dart';
 import 'pet_draw.dart';
@@ -59,6 +61,9 @@ class PetPainter extends CustomPainter {
 }
 
 /// Pet pronto para usar em telas, com rótulo de acessibilidade.
+///
+/// Espécies com mascote ilustrado usam as imagens aprovadas, sem cores, itens
+/// da loja nem mudança de corpo; as demais seguem desenhadas pelo [PetPainter].
 class PetView extends StatelessWidget {
   const PetView({
     super.key,
@@ -66,6 +71,8 @@ class PetView extends StatelessWidget {
     this.look = PetLook.normal,
     this.loadout = PetLoadout.none,
     this.size = 160,
+    this.expression,
+    this.outfit = MascotOutfit.casual,
   });
 
   final PetDna dna;
@@ -73,8 +80,29 @@ class PetView extends StatelessWidget {
   final PetLoadout loadout;
   final double size;
 
+  /// Rosto do mascote; sem ele, vale o que combina com o humor de [look].
+  final MascotExpression? expression;
+
+  /// Roupa do mascote. Não muda sozinha com a rotina nem com o horário.
+  final MascotOutfit outfit;
+
+  /// Abaixo disto o mascote mostra só cabeça e ombros.
+  static const portraitBelow = 120.0;
+
   @override
   Widget build(BuildContext context) {
+    final mascot = Mascot.of(dna.species);
+    if (mascot != null) {
+      return MascotView(
+        mascot: mascot,
+        expression: expression ?? mascotExpressionFor(look.mood),
+        outfit: outfit,
+        framing: size < portraitBelow
+            ? MascotFraming.portrait
+            : MascotFraming.full,
+        size: size,
+      );
+    }
     return Semantics(
       label: 'Pet: ${dna.species.label}, ${look.mood.label.toLowerCase()}',
       image: true,

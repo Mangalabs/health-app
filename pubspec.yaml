@@ -67,10 +67,18 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # To add assets to your application, add an assets section, like this:
-  # assets:
-  #   - images/a_dot_burr.jpeg
-  #   - images/a_dot_ham.jpeg
+  # Mascotes: cabeças e corpos gerados por art/ferramentas/mascotes/fatiar_mascotes.py.
+  assets:
+    - assets/mascots/gato/expressions/
+    - assets/mascots/gato/bodies/
+    - assets/mascots/urso/expressions/
+    - assets/mascots/urso/bodies/
+    - assets/mascots/raposa/expressions/
+    - assets/mascots/raposa/bodies/
+    - assets/mascots/coelho/expressions/
+    - assets/mascots/coelho/bodies/
+    - assets/mascots/cachorro/expressions/
+    - assets/mascots/cachorro/bodies/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

@@ -9,6 +9,7 @@ import '../../widgets/app_button.dart';
 import '../../widgets/app_input.dart';
 import '../../widgets/run_action.dart';
 import '../auth/auth_controller.dart';
+import '../pet/mascot/mascot.dart';
 import '../pet/pet_ai.dart';
 import '../pet/pet_ai_sheet.dart';
 import '../pet/pet_dna.dart';
@@ -25,7 +26,17 @@ const petNameSuggestions = <PetSpecies, List<String>>{
   PetSpecies.fish: ['Nemo', 'Bolha', 'Coral', 'Dourado'],
   PetSpecies.giraffe: ['Gigi', 'Alta', 'Pintada', 'Girau'],
   PetSpecies.rabbit: ['Trevo', 'Nuvem', 'Cenoura', 'Algodão'],
+  PetSpecies.bear: ['Mel', 'Urso', 'Cacau', 'Bento'],
+  PetSpecies.fox: ['Canela', 'Foxy', 'Amora', 'Pimenta'],
 };
+
+/// Espécies oferecidas no primeiro acesso: hoje, só os mascotes ilustrados,
+/// que não têm ajuste de aparência.
+final onboardingSpeciesProvider = Provider<List<PetSpecies>>(
+  (ref) => [for (final mascot in Mascot.values) mascot.species],
+);
+
+enum _Step { species, look, name }
 
 /// Validação do nome do pet; null quando está ok.
 String? validatePetName(String raw) {
@@ -37,7 +48,8 @@ String? validatePetName(String raw) {
   return null;
 }
 
-/// Primeiro acesso: escolher espécie, aparência e nome do pet.
+/// Primeiro acesso: escolher o pet e dar um nome. Espécies sem mascote
+/// ilustrado também passam pelo passo de aparência.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key, this.random});
 
@@ -49,11 +61,9 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  static const _lastStep = 2;
-
   late final math.Random _rng = widget.random ?? math.Random();
   late PetDna _dna = PetDna.initial(
-    PetSpecies.cat,
+    ref.read(onboardingSpeciesProvider).first,
     seed: _rng.nextInt(1 << 31),
   );
   final _name = TextEditingController();
@@ -61,6 +71,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   bool _saving = false;
   bool _aiApplied = false;
   String? _nameError;
+
+  List<_Step> get _steps => [
+    _Step.species,
+    if (Mascot.of(_dna.species) == null) _Step.look,
+    _Step.name,
+  ];
 
   @override
   void dispose() {
@@ -97,7 +113,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _next() {
-    if (_step < _lastStep) setState(() => _step++);
+    if (_step < _steps.length - 1) setState(() => _step++);
   }
 
   void _back() {
@@ -136,7 +152,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isLast = _step == _lastStep;
+    final steps = _steps;
+    final isLast = _step == steps.length - 1;
     // A opção só aparece quando o servidor tem a IA configurada.
     final aiAvailable = ref.watch(petAiAvailableProvider).value == true;
     return Scaffold(
@@ -148,7 +165,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               children: [
                 _TopBar(
                   step: _step,
-                  total: _lastStep + 1,
+                  total: steps.length,
                   onBack: _step > 0 && !_saving ? _back : null,
                   onSignOut: _saving
                       ? null
@@ -162,22 +179,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       fit: StackFit.expand,
                       children: [...previous, ?current],
                     ),
-                    child: switch (_step) {
-                      0 => _SpeciesStep(
-                        key: const ValueKey(0),
+                    child: switch (steps[_step]) {
+                      _Step.species => _SpeciesStep(
+                        key: const ValueKey(_Step.species),
+                        species: ref.watch(onboardingSpeciesProvider),
                         selected: _dna.species,
                         onPick: _pickSpecies,
                       ),
-                      1 => _LookStep(
-                        key: const ValueKey(1),
+                      _Step.look => _LookStep(
+                        key: const ValueKey(_Step.look),
                         dna: _dna,
                         onChanged: (dna) => setState(() => _dna = dna),
                         onSurprise: _surprise,
                         onCreateWithAi: aiAvailable ? _createWithAi : null,
                         aiApplied: _aiApplied,
                       ),
-                      _ => _NameStep(
-                        key: const ValueKey(2),
+                      _Step.name => _NameStep(
+                        key: const ValueKey(_Step.name),
                         dna: _dna,
                         controller: _name,
                         errorText: _nameError,
@@ -310,8 +328,14 @@ class _StepTitle extends StatelessWidget {
 // -------------------------------------------------------------- passo 1
 
 class _SpeciesStep extends StatelessWidget {
-  const _SpeciesStep({super.key, required this.selected, required this.onPick});
+  const _SpeciesStep({
+    super.key,
+    required this.species,
+    required this.selected,
+    required this.onPick,
+  });
 
+  final List<PetSpecies> species;
   final PetSpecies selected;
   final ValueChanged<PetSpecies> onPick;
 
@@ -332,11 +356,11 @@ class _SpeciesStep extends StatelessWidget {
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
             children: [
-              for (final species in PetSpecies.values)
+              for (final option in species)
                 _SpeciesCard(
-                  species: species,
-                  selected: species == selected,
-                  onTap: () => onPick(species),
+                  species: option,
+                  selected: option == selected,
+                  onTap: () => onPick(option),
                 ),
             ],
           ),
@@ -381,9 +405,16 @@ class _SpeciesCard extends StatelessWidget {
               ),
             ),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                PetView(dna: PetDna.initial(species), size: 96),
+                // Corpo inteiro, do tamanho que o cartão permitir.
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                    child: FittedBox(
+                      child: PetView(dna: PetDna.initial(species), size: 160),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   species.label,
@@ -394,6 +425,7 @@ class _SpeciesCard extends StatelessWidget {
                         : AppColors.foreground,
                   ),
                 ),
+                const SizedBox(height: 10),
               ],
             ),
           ),

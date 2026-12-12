@@ -17,6 +17,8 @@ import '../home/widgets/card_header.dart';
 import '../home/widgets/daily_goal_card.dart';
 import '../home/widgets/home_header.dart';
 import '../shop/shop_repository.dart';
+import 'mascot/mascot.dart';
+import 'mascot/try_on_sheet.dart';
 import 'pet_dna.dart';
 import 'pet_loadout.dart';
 import 'pet_look.dart';
@@ -70,6 +72,10 @@ class _PetScreenState extends ConsumerState<PetScreen>
   /// Prévia do corpo/humor escolhida na folha "Prévia do corpo".
   PetLook? _preview;
 
+  /// Expressão e roupa em teste na folha "Testar roupas e expressões".
+  MascotExpression? _face;
+  MascotOutfit _outfit = MascotOutfit.casual;
+
   static const _reactions = [
     'Hihi, cócegas!',
     'Gosto quando você me visita!',
@@ -113,6 +119,22 @@ class _PetScreenState extends ConsumerState<PetScreen>
       builder: (context) => _PreviewSheet(
         initial: _preview ?? current,
         onChanged: (look) => setState(() => _preview = look),
+      ),
+    );
+  }
+
+  Future<void> _openTryOn(MascotExpression current) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      // Sem escurecer: dá para ver o mascote mudando atrás da folha.
+      barrierColor: Colors.transparent,
+      builder: (context) => TryOnSheet(
+        outfit: _outfit,
+        expression: _face ?? current,
+        onOutfit: (outfit) => setState(() => _outfit = outfit),
+        onExpression: (face) => setState(() => _face = face),
       ),
     );
   }
@@ -182,9 +204,16 @@ class _PetScreenState extends ConsumerState<PetScreen>
 
     final pet = state.requireValue;
     final look = _preview ?? pet.look;
+    final mascot = Mascot.of(dna.species);
+    final face = _face;
     final message = _preview != null
         ? 'Só uma prévia! Meu corpo de verdade segue os seus hábitos.'
+        : face != null
+        ? 'Olha minha cara de ${face.label.toLowerCase()}! É só um teste.'
         : (_reaction ?? pet.message);
+    // Um carinho vale um rosto apaixonado enquanto durar a fala.
+    final expression =
+        face ?? (_reaction == null ? null : MascotExpression.inLove);
 
     return [
       _Header(name: name, vitality: pet.vitality),
@@ -193,31 +222,49 @@ class _PetScreenState extends ConsumerState<PetScreen>
         dna: dna,
         look: look,
         loadout: loadoutOf(profile),
+        expression: expression,
+        outfit: _outfit,
         message: message,
         breath: _breath,
         bounce: _bounce,
         onTap: _poke,
       ),
-      if (_preview != null) ...[
+      if (_preview != null ||
+          face != null ||
+          _outfit != MascotOutfit.casual) ...[
         const SizedBox(height: 12),
-        _PreviewBanner(onClose: () => setState(() => _preview = null)),
+        _PreviewBanner(
+          onClose: () => setState(() {
+            _preview = null;
+            _face = null;
+            _outfit = MascotOutfit.casual;
+          }),
+        ),
       ],
       if (pet.notice != null) ...[
         const SizedBox(height: 16),
         _NoticeCard(text: pet.notice!),
       ],
       const SizedBox(height: 16),
-      const _Progress(),
+      _Progress(showShop: mascot == null),
       const SizedBox(height: 16),
       _Needs(profile: profile),
       const SizedBox(height: 16),
       Align(
-        child: OutlinedButton.icon(
-          key: const ValueKey('preview-open'),
-          onPressed: () => _openPreview(pet.look),
-          icon: const Icon(Icons.auto_awesome_rounded),
-          label: const Text('Prévia do corpo'),
-        ),
+        child: mascot == null
+            ? OutlinedButton.icon(
+                key: const ValueKey('preview-open'),
+                onPressed: () => _openPreview(pet.look),
+                icon: const Icon(Icons.auto_awesome_rounded),
+                label: const Text('Prévia do corpo'),
+              )
+            : OutlinedButton.icon(
+                key: const ValueKey('try-on-open'),
+                onPressed: () =>
+                    _openTryOn(mascotExpressionFor(pet.look.mood)),
+                icon: const Icon(Icons.mood_rounded),
+                label: const Text('Testar roupas e expressões'),
+              ),
       ),
     ];
   }
@@ -287,6 +334,8 @@ class _Stage extends StatelessWidget {
     required this.dna,
     required this.look,
     required this.loadout,
+    required this.expression,
+    required this.outfit,
     required this.message,
     required this.breath,
     required this.bounce,
@@ -296,6 +345,8 @@ class _Stage extends StatelessWidget {
   final PetDna dna;
   final PetLook look;
   final PetLoadout loadout;
+  final MascotExpression? expression;
+  final MascotOutfit outfit;
   final String message;
   final Animation<double> breath;
   final Animation<double> bounce;
@@ -303,6 +354,8 @@ class _Stage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // O mascote é alto e estreito: ganha quase todo o círculo.
+    final size = Mascot.of(dna.species) == null ? 220.0 : 256.0;
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
       child: Column(
@@ -361,7 +414,9 @@ class _Stage extends StatelessWidget {
                   dna: dna,
                   look: look,
                   loadout: loadout,
-                  size: 220,
+                  expression: expression,
+                  outfit: outfit,
+                  size: size,
                 ),
               ),
             ),
@@ -453,7 +508,11 @@ class _NoticeCard extends StatelessWidget {
 
 /// Nível, sequência e moedas.
 class _Progress extends ConsumerWidget {
-  const _Progress();
+  const _Progress({required this.showShop});
+
+  /// Os enfeites da loja são desenhados por código e não se aplicam aos
+  /// mascotes ilustrados.
+  final bool showShop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -468,13 +527,15 @@ class _Progress extends ConsumerWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            TextButton.icon(
-              key: const ValueKey('shop-open'),
-              onPressed: () => context.push(AppRoutes.shop),
-              icon: const Icon(Icons.storefront_outlined, size: 18),
-              label: const Text('Loja'),
-            ),
-            const SizedBox(width: 4),
+            if (showShop) ...[
+              TextButton.icon(
+                key: const ValueKey('shop-open'),
+                onPressed: () => context.push(AppRoutes.shop),
+                icon: const Icon(Icons.storefront_outlined, size: 18),
+                label: const Text('Loja'),
+              ),
+              const SizedBox(width: 4),
+            ],
             CoinChip(coins: data.coins),
           ],
         ),
