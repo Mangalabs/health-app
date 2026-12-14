@@ -1,4 +1,5 @@
 import 'body_goal.dart';
+import 'fasting_plan.dart';
 
 /// Os `Decimal` do Prisma podem chegar como número ou como texto.
 double? _toDoubleOrNull(Object? value) => switch (value) {
@@ -27,6 +28,10 @@ class Profile {
     this.setupCompleted = false,
     this.coins = 0,
     this.petLoadout = const {},
+    this.fastingPlan = FastingPlan.f16,
+    this.fastingStartTime = '20:00',
+    this.fastingCustomHours = 16,
+    this.fastingWeekPlan = const {},
   });
 
   final String id;
@@ -61,6 +66,14 @@ class Profile {
 
   /// Itens da loja em uso: `{ "HAIR": "hair_bun", ... }`.
   final Map<String, String> petLoadout;
+
+  /// Plano de jejum e o horário (HH:MM) em que a pessoa costuma começar.
+  final FastingPlan fastingPlan;
+  final String fastingStartTime;
+
+  /// Horas do plano personalizado e o plano por dia (1 segunda ... 7 domingo).
+  final int fastingCustomHours;
+  final Map<int, FastingPlan> fastingWeekPlan;
 
   /// Módulos que valem agora. Conta antiga acompanha tudo, menos refeições.
   Set<TrackedModule> get activeModules =>
@@ -101,6 +114,17 @@ class Profile {
     bodyMirror: (json['bodyMirror'] as bool?) ?? true,
     setupCompleted: (json['setupCompleted'] as bool?) ?? false,
     coins: (json['coins'] as num?)?.toInt() ?? 0,
+    fastingPlan:
+        FastingPlan.fromApi(json['fastingPlan'] as String?) ?? FastingPlan.f16,
+    fastingStartTime: (json['fastingStartTime'] as String?) ?? '20:00',
+    fastingCustomHours: (json['fastingCustomHours'] as num?)?.toInt() ?? 16,
+    fastingWeekPlan: {
+      if (json['fastingWeekPlan'] is Map)
+        for (final e in (json['fastingWeekPlan'] as Map).entries)
+          if (int.tryParse('${e.key}') case final int day)
+            if (FastingPlan.fromApi('${e.value}') case final FastingPlan plan)
+              day: plan,
+    },
     petLoadout: {
       if (json['petLoadout'] is Map)
         for (final e in (json['petLoadout'] as Map).entries)
@@ -128,6 +152,12 @@ class Profile {
     'setupCompleted': setupCompleted,
     'coins': coins,
     'petLoadout': petLoadout,
+    'fastingPlan': fastingPlan.api,
+    'fastingStartTime': fastingStartTime,
+    'fastingCustomHours': fastingCustomHours,
+    'fastingWeekPlan': {
+      for (final e in fastingWeekPlan.entries) '${e.key}': e.value.api,
+    },
   };
 
   Profile copyWith({
@@ -154,6 +184,10 @@ class Profile {
     setupCompleted: setupCompleted,
     coins: coins ?? this.coins,
     petLoadout: petLoadout ?? this.petLoadout,
+    fastingPlan: fastingPlan,
+    fastingStartTime: fastingStartTime,
+    fastingCustomHours: fastingCustomHours,
+    fastingWeekPlan: fastingWeekPlan,
   );
 }
 

@@ -7,6 +7,22 @@ double _toDouble(Object? value) => switch (value) {
       _ => 0,
     };
 
+/// De quanto em quanto tempo o remédio é tomado.
+enum MedicationFrequency {
+  daily('DAILY', 'Todo dia'),
+  weekly('WEEKLY', 'Dias da semana'),
+  monthly('MONTHLY', 'Todo mês');
+
+  const MedicationFrequency(this.api, this.label);
+  final String api;
+  final String label;
+
+  static MedicationFrequency fromApi(String? value) => values.firstWhere(
+        (f) => f.api == value,
+        orElse: () => MedicationFrequency.daily,
+      );
+}
+
 class Medication {
   const Medication({
     required this.id,
@@ -14,6 +30,11 @@ class Medication {
     required this.dosage,
     required this.stockCount,
     required this.timeOfDay,
+    this._times,
+    this.frequency = MedicationFrequency.daily,
+    this.weekdays = const {},
+    this.monthDay,
+    this.scheduledSince,
   });
 
   final String id;
@@ -21,8 +42,27 @@ class Medication {
   final String dosage;
   final int stockCount;
 
-  /// Formato `HH:MM`.
+  /// Primeiro horário, `HH:MM`.
   final String timeOfDay;
+
+  final List<String>? _times;
+
+  /// Todos os horários do dia.
+  List<String> get times {
+    final list = _times;
+    return list == null || list.isEmpty ? [timeOfDay] : list;
+  }
+
+  final MedicationFrequency frequency;
+
+  /// Semanal: 1 = segunda ... 7 = domingo.
+  final Set<int> weekdays;
+
+  /// Mensal: dia do mês.
+  final int? monthDay;
+
+  /// Desde quando vale a agenda atual; antes disso não há o que lembrar.
+  final DateTime? scheduledSince;
 
   factory Medication.fromJson(Map<String, dynamic> json) => Medication(
         id: json['id'] as String,
@@ -30,6 +70,15 @@ class Medication {
         dosage: (json['dosage'] as String?) ?? '',
         stockCount: (json['stockCount'] as num?)?.toInt() ?? 0,
         timeOfDay: (json['timeOfDay'] as String?) ?? '08:00',
+        times: (json['times'] as List?)?.whereType<String>().toList(),
+        frequency: MedicationFrequency.fromApi(json['frequency'] as String?),
+        weekdays: {
+          ...?(json['weekdays'] as List?)?.whereType<num>().map((d) => d.toInt()),
+        },
+        monthDay: (json['monthDay'] as num?)?.toInt(),
+        scheduledSince:
+            DateTime.tryParse((json['scheduledSince'] as String?) ?? '')
+                ?.toLocal(),
       );
 }
 
@@ -62,12 +111,16 @@ class MedicationLog {
     required this.medicationId,
     required this.status,
     required this.loggedAt,
+    this.scheduledFor,
   });
 
   final String id;
   final String medicationId;
   final MedicationStatus status;
   final DateTime loggedAt;
+
+  /// Dose respondida (`2026-12-14T08:00`); registros antigos não têm.
+  final String? scheduledFor;
 
   static MedicationLog? tryParse(Map<String, dynamic> json) {
     final status = MedicationStatus.parse(json['status'] as String?);
@@ -78,6 +131,7 @@ class MedicationLog {
       medicationId: json['medicationId'] as String,
       status: status,
       loggedAt: loggedAt,
+      scheduledFor: json['scheduledFor'] as String?,
     );
   }
 }

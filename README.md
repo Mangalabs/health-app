@@ -8,7 +8,10 @@ jornada. O app valoriza a constância, sem culpa: meta não cumprida não vira m
 ## O que o app faz
 
 - **Meta do dia** com XP, nível, sequência e dia de descanso.
-- **Acompanhamentos opcionais:** água, exercício, refeições (sem contar calorias), remédios e peso.
+- **Acompanhamentos opcionais:** água, exercício, refeições (sem contar calorias), remédios, peso
+  e jejum intermitente.
+- **Jejum:** planos de 12:12 a OMAD e um livre, cronômetro, lançamento retroativo, XP e moedas por
+  cumprir o plano e perda de XP depois de 24 h.
 - **Estatísticas** e perfil, com ajustes e metas.
 - **Lembretes locais**, gerados no próprio aparelho.
 - **Mascote:** gato, urso, raposa, coelho ou cachorro, com 20 expressões e três roupas (dia a dia,

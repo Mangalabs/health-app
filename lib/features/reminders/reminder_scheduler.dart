@@ -13,25 +13,32 @@ abstract class ReminderScheduler {
   /// Pede permissão para notificar. Devolve true se foi concedida.
   Future<bool> requestPermission();
 
+  /// Se o aparelho deixa o app notificar, sem perguntar nada.
+  Future<bool> notificationsAllowed();
+
+  /// Se dá para agendar na hora exata; sem isso o Android pode atrasar o aviso.
+  Future<bool> canScheduleExact();
+
+  /// Abre o ajuste do sistema para permitir a hora exata.
+  Future<void> requestExact();
+
   /// Troca todos os lembretes agendados por [specs].
   Future<void> replaceAll(List<ReminderSpec> specs);
 
+  /// Apaga os agendados e os que já estão na barra de notificações.
   Future<void> cancelAll();
 
   /// Mostra uma notificação agora, para a pessoa testar.
   Future<void> showTest(String title, String body);
 }
 
-const _channelId = 'healthy_reminders';
-const _channelName = 'Lembretes';
-const _channelDescription = 'Lembretes gentis de água, remédios e refeições';
-
 class LocalNotificationsScheduler implements ReminderScheduler {
   LocalNotificationsScheduler({
     FlutterLocalNotificationsPlugin? plugin,
     Future<String?> Function()? timezoneName,
   }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
-       _timezoneName = timezoneName ?? deviceTimezone;
+       // O nome cru: trocar `GMT` por outro fuso faria o aviso tocar fora de hora.
+       _timezoneName = timezoneName ?? rawDeviceTimezone;
 
   final FlutterLocalNotificationsPlugin _plugin;
   final Future<String?> Function() _timezoneName;
@@ -49,7 +56,8 @@ class LocalNotificationsScheduler implements ReminderScheduler {
     }
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        // Ícone branco próprio; o do app viraria um quadrado na barra.
+        android: AndroidInitializationSettings('ic_notification'),
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,
@@ -59,35 +67,73 @@ class LocalNotificationsScheduler implements ReminderScheduler {
     );
   }
 
-  static const _details = NotificationDetails(
+  static const _gentle = NotificationDetails(
     android: AndroidNotificationDetails(
-      _channelId,
-      _channelName,
-      channelDescription: _channelDescription,
+      'healthy_reminders',
+      'Lembretes',
+      channelDescription: 'Lembretes gentis de água, refeições, jejum e pet',
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
     ),
     iOS: DarwinNotificationDetails(),
   );
 
+  /// Canal à parte: o aviso de remédio salta na tela, e a pessoa pode ajustar
+  /// o som dele sem mexer nos outros.
+  static const _medication = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'healthy_medication',
+      'Remédios',
+      channelDescription: 'Aviso no horário de cada remédio',
+      importance: Importance.high,
+      priority: Priority.high,
+      category: AndroidNotificationCategory.reminder,
+    ),
+    iOS: DarwinNotificationDetails(),
+  );
+
+  AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
+
+  IOSFlutterLocalNotificationsPlugin? get _ios => _plugin
+      .resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin
+      >();
+
   @override
   Future<bool> requestPermission() async {
     await _ensureReady();
-    final android = _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
+    final android = _android;
     if (android != null) {
       return await android.requestNotificationsPermission() ?? false;
     }
-    final ios = _plugin
-        .resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin
-        >();
-    if (ios != null) {
-      return await ios.requestPermissions(alert: true, sound: true) ?? false;
+    return await _ios?.requestPermissions(alert: true, sound: true) ?? false;
+  }
+
+  @override
+  Future<bool> notificationsAllowed() async {
+    await _ensureReady();
+    final android = _android;
+    if (android != null) {
+      return await android.areNotificationsEnabled() ?? false;
     }
-    return false;
+    return (await _ios?.checkPermissions())?.isEnabled ?? false;
+  }
+
+  @override
+  Future<bool> canScheduleExact() async {
+    await _ensureReady();
+    final android = _android;
+    if (android == null) return true;
+    return await android.canScheduleExactNotifications() ?? false;
+  }
+
+  @override
+  Future<void> requestExact() async {
+    await _ensureReady();
+    await _android?.requestExactAlarmsPermission();
   }
 
   /// Próxima vez que der [hour]:[minute] no fuso do aparelho.
@@ -103,18 +149,25 @@ class LocalNotificationsScheduler implements ReminderScheduler {
   @override
   Future<void> replaceAll(List<ReminderSpec> specs) async {
     await _ensureReady();
-    await _plugin.cancelAll();
+    // Só os agendados: um aviso que já tocou fica até a pessoa dispensar.
+    await _plugin.cancelAllPendingNotifications();
+    final mode = await canScheduleExact()
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        : AndroidScheduleMode.inexactAllowWhileIdle;
     final now = tz.TZDateTime.now(tz.local);
     for (final spec in specs) {
       await _plugin.zonedSchedule(
         id: spec.id,
         title: spec.title,
         body: spec.body,
-        scheduledDate: nextOccurrence(now, spec.hour, spec.minute),
-        notificationDetails: _details,
-        // Aproximado: não pede a permissão de alarme exato e gasta menos bateria.
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.time,
+        scheduledDate: spec.at == null
+            ? nextOccurrence(now, spec.hour, spec.minute)
+            : tz.TZDateTime.from(spec.at!, tz.local),
+        notificationDetails: spec.kind == ReminderKind.medication
+            ? _medication
+            : _gentle,
+        androidScheduleMode: mode,
+        matchDateTimeComponents: spec.once ? null : DateTimeComponents.time,
       );
     }
   }
@@ -132,7 +185,7 @@ class LocalNotificationsScheduler implements ReminderScheduler {
       id: 9000,
       title: title,
       body: body,
-      notificationDetails: _details,
+      notificationDetails: _gentle,
     );
   }
 }

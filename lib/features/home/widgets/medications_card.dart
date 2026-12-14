@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,10 +10,13 @@ import '../../../widgets/app_button.dart';
 import '../../../widgets/app_card.dart';
 import '../../../widgets/async_body.dart';
 import '../../../widgets/run_action.dart';
+import '../../health/dose_plan.dart';
 import '../../health/dose_state.dart';
 import '../../health/health_models.dart';
 import '../../health/health_providers.dart';
 import '../../health/health_repository.dart';
+import '../../reminders/medication_alarms.dart';
+import '../../reminders/reminder_controller.dart';
 import 'card_header.dart';
 
 /// Estoque a partir do qual o aviso de "acabando" aparece.
@@ -27,23 +32,45 @@ class MedicationsCard extends ConsumerStatefulWidget {
 class _MedicationsCardState extends ConsumerState<MedicationsCard> {
   String? _busyId;
 
-  Future<void> _log(Medication med, MedicationStatus status) async {
+  Future<void> _log(Dose dose, MedicationStatus status) => _logAll(
+        [dose],
+        status,
+        switch (status) {
+          MedicationStatus.taken => 'Dose registrada!',
+          MedicationStatus.skipped => 'Dose pulada',
+          MedicationStatus.missed => 'Marcado como atrasado',
+        },
+      );
+
+  Future<void> _logAll(
+    List<Dose> doses,
+    MedicationStatus status,
+    String title,
+  ) async {
     if (_busyId != null) return;
-    setState(() => _busyId = med.id);
+    setState(() => _busyId = doses.first.id);
+    final repo = ref.read(healthRepositoryProvider);
+    final alarms = ref.read(medicationAlarmsProvider);
 
     final ok = await runAction(
       context,
-      () => ref.read(healthRepositoryProvider).logMedication(med.id, status),
-      successTitle: switch (status) {
-        MedicationStatus.taken => 'Dose registrada!',
-        MedicationStatus.skipped => 'Dose pulada',
-        MedicationStatus.missed => 'Marcado como atrasado',
+      () async {
+        for (final dose in doses) {
+          await repo.logMedication(dose.med.id, status, scheduledFor: dose.slot);
+          // Respondida aqui: o aviso dela para de tocar.
+          if (status != MedicationStatus.missed) {
+            await alarms.answered(dose.med.id, dose.slot);
+          }
+        }
       },
-      successMessage: med.name,
+      successTitle: title,
+      successMessage: doses.first.med.name,
     );
-    if (ok) {
+    if (ok && mounted) {
       ref.invalidate(medicationsTodayProvider);
       refreshProgress(ref);
+      // Atualiza o estoque dos avisos.
+      unawaited(ref.read(reminderControllerProvider.notifier).resync());
     }
     if (mounted) setState(() => _busyId = null);
   }
@@ -81,19 +108,42 @@ class _MedicationsCardState extends ConsumerState<MedicationsCard> {
               if (data.items.isEmpty) {
                 return _Empty(onAdd: () => context.push(AppRoutes.medications));
               }
+              final doses = _dosesOfToday(data.items);
+              if (doses.isEmpty) {
+                return const Text(
+                  'Nenhuma dose para hoje.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.mutedForeground),
+                );
+              }
+              final states = doseStates(doses, data.logs);
+              List<Dose> openOf(Medication med) => [
+                    for (final dose in doses)
+                      if (dose.med.id == med.id && !states[dose.id]!.isDone)
+                        dose,
+                  ];
 
               return Column(
                 children: [
-                  for (final med in sortForToday(data.items, data.logs))
+                  for (final dose in sortForToday(doses, states))
                     Padding(
+                      key: ValueKey('dose-${dose.id}'),
                       padding: const EdgeInsets.only(bottom: 12),
                       child: MedicationTile(
-                        med: med,
-                        state: doseStateFor(med.id, data.logs),
-                        busy: _busyId == med.id,
-                        onTake: () => _log(med, MedicationStatus.taken),
-                        onSkip: () => _log(med, MedicationStatus.skipped),
-                        onLate: () => _log(med, MedicationStatus.missed),
+                        med: dose.med,
+                        time: dose.time,
+                        state: states[dose.id]!,
+                        busy: _busyId == dose.id,
+                        onTake: () => _log(dose, MedicationStatus.taken),
+                        onSkip: () => _log(dose, MedicationStatus.skipped),
+                        onLate: () => _log(dose, MedicationStatus.missed),
+                        onSkipAll: openOf(dose.med).length > 1
+                            ? () => _logAll(
+                                  openOf(dose.med),
+                                  MedicationStatus.skipped,
+                                  'Doses de hoje puladas',
+                                )
+                            : null,
                       ),
                     ),
                 ],
@@ -105,11 +155,19 @@ class _MedicationsCardState extends ConsumerState<MedicationsCard> {
     );
   }
 
+  List<Dose> _dosesOfToday(List<Medication> meds) {
+    final now = DateTime.now();
+    return [for (final med in meds) ...dosesOn(med, now)];
+  }
+
   String _subtitle(AsyncValue<MedicationsToday> data) {
     if (!data.hasValue) return 'Doses de hoje';
     final (:items, :logs) = data.requireValue;
     if (items.isEmpty) return 'Nenhum medicamento cadastrado';
-    final pending = items.where((m) => !doseStateFor(m.id, logs).isDone).length;
+    final doses = _dosesOfToday(items);
+    if (doses.isEmpty) return 'Nada para tomar hoje';
+    final states = doseStates(doses, logs);
+    final pending = doses.where((d) => !states[d.id]!.isDone).length;
     return pending == 0 ? 'Tudo em dia!' : 'Doses pendentes para hoje: $pending';
   }
 }
@@ -118,19 +176,27 @@ class MedicationTile extends StatelessWidget {
   const MedicationTile({
     super.key,
     required this.med,
+    required this.time,
     required this.state,
     required this.busy,
     required this.onTake,
     required this.onSkip,
     required this.onLate,
+    this.onSkipAll,
   });
 
   final Medication med;
+
+  /// Horário desta dose.
+  final String time;
   final DoseState state;
   final bool busy;
   final VoidCallback onTake;
   final VoidCallback onSkip;
   final VoidCallback onLate;
+
+  /// Só quando há mais de uma dose em aberto hoje.
+  final VoidCallback? onSkipAll;
 
   @override
   Widget build(BuildContext context) {
@@ -185,7 +251,7 @@ class MedicationTile extends StatelessWidget {
                           border: Border.all(color: AppColors.border),
                         ),
                         child: Text(
-                          med.timeOfDay,
+                          time,
                           style: const TextStyle(color: AppColors.mutedForeground, fontSize: 12),
                         ),
                       ),
@@ -204,12 +270,21 @@ class MedicationTile extends StatelessWidget {
             ),
             if (!state.isDone) ...[
               PopupMenuButton<String>(
-                tooltip: 'Mais opções para ${med.name}',
+                tooltip: 'Mais opções para ${med.name} das $time',
                 enabled: !busy,
                 icon: const Icon(Icons.more_vert, color: AppColors.mutedForeground),
-                onSelected: (value) => value == 'skip' ? onSkip() : onLate(),
+                onSelected: (value) => switch (value) {
+                  'skip' => onSkip(),
+                  'skipAll' => onSkipAll?.call(),
+                  _ => onLate(),
+                },
                 itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'skip', child: Text('Pular hoje')),
+                  const PopupMenuItem(value: 'skip', child: Text('Pular esta')),
+                  if (onSkipAll != null)
+                    const PopupMenuItem(
+                      value: 'skipAll',
+                      child: Text('Pular todas de hoje'),
+                    ),
                   if (state != DoseState.late)
                     const PopupMenuItem(value: 'late', child: Text('Marcar como atrasado')),
                 ],
@@ -224,8 +299,8 @@ class MedicationTile extends StatelessWidget {
                       ),
                     )
                   : IconButton.filled(
-                      tooltip: 'Tomar ${med.name}',
-                      onPressed: outOfStock ? null : onTake,
+                      tooltip: 'Tomar ${med.name} das $time',
+                      onPressed: onTake,
                       style: IconButton.styleFrom(
                         backgroundColor: AppColors.successDark,
                         foregroundColor: Colors.white,

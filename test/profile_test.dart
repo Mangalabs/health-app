@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:healthy_app/core/models/app_user.dart';
 import 'package:healthy_app/core/models/body_goal.dart';
+import 'package:healthy_app/core/models/fasting_plan.dart';
 import 'package:healthy_app/core/theme/app_theme.dart';
 import 'package:healthy_app/features/auth/auth_controller.dart';
 import 'package:healthy_app/features/goals/goals_models.dart';
@@ -73,6 +74,10 @@ class _FakeProfiles extends ProfileRepository {
     int? dailyHydrationGoal,
     double? healthFloorBmi,
     Set<TrackedModule>? modules,
+    FastingPlan? fastingPlan,
+    String? fastingStartTime,
+    int? fastingCustomHours,
+    Map<int, FastingPlan>? fastingWeekPlan,
   }) async {
     calls.add({
       'bodyMirror': bodyMirror,

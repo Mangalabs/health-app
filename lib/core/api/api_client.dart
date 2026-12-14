@@ -32,7 +32,7 @@ final dioProvider = Provider<Dio>((ref) {
       // Dio separado, sem interceptors: a renovação não pode se renovar.
       refresher: TokenRefresher(dio: Dio(_baseOptions()), storage: storage),
       onSessionExpired: () =>
-          ref.read(authControllerProvider.notifier).signOut(),
+          ref.read(authControllerProvider.notifier).sessionExpired(),
     ),
   );
 

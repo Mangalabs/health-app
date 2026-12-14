@@ -6,7 +6,9 @@ import '../../features/auth/auth_controller.dart';
 import '../../features/auth/forgot_password_screen.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
+import '../../features/fasting/fasting_screen.dart';
 import '../../features/home/home_screen.dart';
+import '../../features/medications/dose_screen.dart';
 import '../../features/medications/medications_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/pet/pet_screen.dart';
@@ -50,7 +52,15 @@ final routerProvider = Provider<GoRouter>((ref) {
   GoRouter.optionURLReflectsImperativeAPIs = true;
 
   final refresh = ValueNotifier<int>(0);
-  ref.listen(authControllerProvider, (_, _) => refresh.value++);
+  // Só o que muda o redirecionamento atualiza a rota. Atualizar a cada mudança
+  // do perfil desfazia o "voltar" de quem salva e fecha a própria tela.
+  ref.listen(authControllerProvider, (previous, next) {
+    if (previous?.status != next.status ||
+        previous?.user?.hasCompletedOnboarding !=
+            next.user?.hasCompletedOnboarding) {
+      refresh.value++;
+    }
+  });
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
@@ -87,6 +97,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.medications,
         builder: (_, _) => const MedicationsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.dose,
+        builder: (_, state) => DoseScreen(
+          medicationId: state.uri.queryParameters['med'] ?? '',
+          slot: state.uri.queryParameters['slot'] ?? '',
+          title: state.uri.queryParameters['title'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.fasting,
+        builder: (_, state) =>
+            FastingScreen(action: state.uri.queryParameters['do']),
       ),
       GoRoute(
         path: AppRoutes.shop,

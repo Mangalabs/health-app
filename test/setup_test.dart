@@ -326,6 +326,11 @@ void main() {
         expect(find.byKey(ValueKey('module-${m.api}')), findsOneWidget);
       }
       expect(find.text('Escolha pelo menos um para continuar.'), findsOneWidget);
+      // Com seis opções, o botão fica abaixo da dobra.
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('modules-next')),
+        200,
+      );
       final next = tester.widget<FilledButton>(
         find.descendant(
           of: find.byKey(const ValueKey('modules-next')),

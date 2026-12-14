@@ -21,7 +21,7 @@ class _FakeHealth extends HealthRepository {
   Future<List<MealLog>> mealsToday() async => [...logs];
 
   @override
-  Future<void> logMeal(MealType type) async {
+  Future<void> logMeal(MealType type, {DateTime? at}) async {
     if (fail) throw Exception('sem rede');
     logged.add(type);
     logs.add(MealLog(id: 'm${logs.length}', type: type, loggedAt: DateTime.now()));

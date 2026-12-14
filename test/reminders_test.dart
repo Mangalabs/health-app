@@ -8,8 +8,12 @@ import 'package:healthy_app/core/theme/app_theme.dart';
 import 'package:healthy_app/features/auth/auth_controller.dart';
 import 'package:healthy_app/features/health/health_models.dart';
 import 'package:healthy_app/features/health/health_repository.dart';
+import 'package:healthy_app/features/reminders/care_alarms.dart';
+import 'package:healthy_app/features/reminders/medication_alarms.dart';
+import 'package:healthy_app/features/reminders/medication_plan.dart';
 import 'package:healthy_app/features/reminders/reminder_controller.dart';
 import 'package:healthy_app/features/reminders/reminder_models.dart';
+import 'package:healthy_app/features/reminders/reminder_notices.dart';
 import 'package:healthy_app/features/reminders/reminder_planner.dart';
 import 'package:healthy_app/features/reminders/reminder_scheduler.dart';
 import 'package:healthy_app/features/reminders/reminder_sync.dart';
@@ -39,12 +43,29 @@ const _med = Medication(
 
 class _FakeScheduler implements ReminderScheduler {
   bool grant = true;
+  bool exact = true;
+
+  /// O que o aparelho passa a responder depois de a pessoa mexer no ajuste.
+  bool grantExactOnRequest = true;
+  int exactRequests = 0;
   final applied = <List<ReminderSpec>>[];
   int cancels = 0;
   final tests = <String>[];
 
   @override
   Future<bool> requestPermission() async => grant;
+
+  @override
+  Future<bool> notificationsAllowed() async => grant;
+
+  @override
+  Future<bool> canScheduleExact() async => exact;
+
+  @override
+  Future<void> requestExact() async {
+    exactRequests++;
+    exact = grantExactOnRequest;
+  }
 
   @override
   Future<void> replaceAll(List<ReminderSpec> specs) async => applied.add(specs);
@@ -56,11 +77,67 @@ class _FakeScheduler implements ReminderScheduler {
   Future<void> showTest(String title, String body) async => tests.add(title);
 }
 
+class _FakeAlarms implements MedicationAlarms {
+  @override
+  bool supported = true;
+  final plans = <MedicationPlan>[];
+  int clears = 0;
+  var queued = <DoseReply>[];
+
+  @override
+  Future<void> sync(MedicationPlan plan) async => plans.add(plan);
+  @override
+  Future<void> clear() async => clears++;
+  @override
+  Future<void> act(String medicationId, String slot, DoseAction action) async {}
+  @override
+  Future<void> answered(String medicationId, String slot) async {}
+  @override
+  Future<List<DoseReply>> replies() async => queued;
+  @override
+  Future<void> acknowledge(List<String> ids) async =>
+      queued = [for (final r in queued) if (!ids.contains(r.id)) r];
+  @override
+  Future<OpenedReminder?> takeOpened() async => null;
+  @override
+  void listen({VoidCallback? onReplies, VoidCallback? onOpened}) {}
+}
+
+DoseReply _reply(String id, {String owner = 'u1'}) => DoseReply(
+  id: id,
+  medicationId: 'm1',
+  slot: '2026-12-14T08:30',
+  status: MedicationStatus.taken,
+  at: DateTime.utc(2026, 12, 14, 11, 31),
+  owner: owner,
+);
+
 class _FakeHealth extends HealthRepository {
   _FakeHealth() : super(Dio());
   List<Medication> meds = const [_med];
   bool fail = false;
   int calls = 0;
+  bool offline = false;
+  final sent = <String>[];
+
+  @override
+  Future<List<MedicationLog>> medicationLogsToday() async => const [];
+
+  @override
+  Future<void> logMedication(
+    String id,
+    MedicationStatus status, {
+    String? scheduledFor,
+    DateTime? at,
+  }) async {
+    if (offline) {
+      throw DioException(
+        requestOptions: RequestOptions(path: '/medications'),
+        type: DioExceptionType.connectionError,
+      );
+    }
+    sent.add('$id $scheduledFor ${status.api}');
+  }
 
   @override
   Future<List<Medication>> medications() async {
@@ -82,13 +159,16 @@ class _FakeAuth extends AuthController {
   void set(AppUser? user) => state = user == null
       ? const AuthState.unauthenticated()
       : AuthState.authenticated(user);
+
+  void expire() => state = const AuthState.sessionExpired();
 }
 
 AppUser _user({
   Set<TrackedModule> modules = _allModules,
   String petName = 'Mel',
+  String id = 'u1',
 }) => AppUser(
-  id: 'u1',
+  id: id,
   email: 'a@b.com',
   profile: Profile(
     id: 'p1',
@@ -246,12 +326,15 @@ void main() {
     late _FakeScheduler scheduler;
     late _FakeHealth health;
     late _FakeAuth auth;
+    late _FakeAlarms alarms;
 
     ProviderContainer makeContainer({AppUser? user}) {
       auth = _FakeAuth(user ?? _user());
       final container = ProviderContainer(
         overrides: [
           reminderSchedulerProvider.overrideWithValue(scheduler),
+          medicationAlarmsProvider.overrideWithValue(alarms),
+          careAlarmsProvider.overrideWithValue(const NoCareAlarms()),
           healthRepositoryProvider.overrideWithValue(health),
           authControllerProvider.overrideWith(() => auth),
         ],
@@ -264,6 +347,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       scheduler = _FakeScheduler();
       health = _FakeHealth();
+      alarms = _FakeAlarms();
     });
 
     test('começa desligado, com todos os tipos marcados', () async {
@@ -282,7 +366,10 @@ void main() {
       var c = makeContainer();
       expect(await c.read(reminderControllerProvider.notifier).enable(), isTrue);
       expect(scheduler.applied, hasLength(1));
-      expect(scheduler.applied.single.length, 9);
+      // O remédio vai pelo aviso insistente, não pelos lembretes comuns.
+      expect(scheduler.applied.single.length, 8);
+      expect(alarms.plans.single.doses, isNotEmpty);
+      expect(alarms.plans.single.owner, 'u1');
       expect(c.read(reminderControllerProvider).prefs.enabled, isTrue);
 
       // "reinicia o app"
@@ -308,6 +395,7 @@ void main() {
       await ctl.enable();
       await ctl.disable();
       expect(scheduler.cancels, 1);
+      expect(alarms.clears, 1);
       expect(c.read(reminderControllerProvider).prefs.enabled, isFalse);
       final store = await SharedPreferences.getInstance();
       expect(store.getBool('reminders.enabled'), isFalse);
@@ -339,13 +427,102 @@ void main() {
       expect(health.calls, 0);
     });
 
-    test('sair da conta desliga e apaga os lembretes', () async {
-      final c = makeContainer();
-      final ctl = c.read(reminderControllerProvider.notifier);
+    test('sair da conta apaga os lembretes e a mesma pessoa os recupera', () async {
+      var c = makeContainer();
+      var ctl = c.read(reminderControllerProvider.notifier);
       await ctl.enable();
       await ctl.signedOut();
       expect(scheduler.cancels, 1);
+
+      c = makeContainer();
+      ctl = c.read(reminderControllerProvider.notifier);
+      await ctl.resync();
+      expect(c.read(reminderControllerProvider).prefs.enabled, isTrue);
+      expect(scheduler.applied, hasLength(2));
+    });
+
+    test('outra conta no mesmo aparelho começa desligada', () async {
+      var c = makeContainer();
+      await c.read(reminderControllerProvider.notifier).enable();
+
+      c = makeContainer(user: _user(id: 'u2'));
+      await c.read(reminderControllerProvider.notifier).resync();
       expect(c.read(reminderControllerProvider).prefs.enabled, isFalse);
+      expect(scheduler.applied, hasLength(1));
+      expect(scheduler.cancels, 1);
+    });
+
+    test('ligar só o remédio quando tudo estava desligado', () async {
+      final c = makeContainer();
+      final ctl = c.read(reminderControllerProvider.notifier);
+      expect(await ctl.enableMedication(), isTrue);
+      expect(c.read(reminderControllerProvider).prefs.kinds, {
+        ReminderKind.medication,
+      });
+      expect(scheduler.applied.single, isEmpty);
+      expect(
+        alarms.plans.single.doses.map((d) => d.medicationId).toSet(),
+        {'m1'},
+      );
+    });
+
+    test('aparelho sem aviso insistente usa lembretes comuns', () async {
+      alarms.supported = false;
+      final c = makeContainer();
+      await c.read(reminderControllerProvider.notifier).enableMedication();
+      expect(scheduler.applied.single.single.kind, ReminderKind.medication);
+      expect(alarms.plans, isEmpty);
+    });
+
+    test('o que foi respondido no aviso vai para o servidor', () async {
+      final c = makeContainer();
+      alarms.queued = [_reply('r1'), _reply('r2', owner: 'outra')];
+      await c.read(reminderControllerProvider.notifier).sendReplies();
+      expect(health.sent, ['m1 2026-12-14T08:30 TAKEN']);
+      // A resposta de outra conta espera por ela.
+      expect(alarms.queued.map((r) => r.id), ['r2']);
+    });
+
+    test('sem rede a resposta fica guardada no aparelho', () async {
+      final c = makeContainer();
+      final ctl = c.read(reminderControllerProvider.notifier);
+      alarms.queued = [_reply('r1')];
+      health.offline = true;
+      await ctl.sendReplies();
+      expect(alarms.queued, hasLength(1));
+
+      health.offline = false;
+      await ctl.sendReplies();
+      expect(alarms.queued, isEmpty);
+      expect(health.sent, hasLength(1));
+    });
+
+    test('sem hora exata avisa, e permitir refaz a agenda', () async {
+      scheduler.exact = false;
+      final c = makeContainer();
+      final ctl = c.read(reminderControllerProvider.notifier);
+      await ctl.enable();
+      expect(c.read(reminderControllerProvider).exactDenied, isTrue);
+
+      await ctl.allowExact();
+      expect(scheduler.exactRequests, 1);
+      expect(c.read(reminderControllerProvider).exactDenied, isFalse);
+      expect(scheduler.applied, hasLength(2));
+    });
+
+    test('voltando ao app, refaz a agenda e relê as permissões', () async {
+      scheduler.exact = false;
+      final c = makeContainer();
+      final ctl = c.read(reminderControllerProvider.notifier);
+      await ctl.enable();
+
+      scheduler.exact = true;
+      alarms.queued = [_reply('r1')];
+      await ctl.resumed();
+      expect(scheduler.applied, hasLength(2));
+      expect(alarms.plans, hasLength(2));
+      expect(health.sent, hasLength(1));
+      expect(c.read(reminderControllerProvider).exactDenied, isFalse);
     });
 
     test('o teste mostra uma notificação na hora', () async {
@@ -372,6 +549,8 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           reminderSchedulerProvider.overrideWithValue(scheduler),
+          medicationAlarmsProvider.overrideWithValue(_FakeAlarms()),
+          careAlarmsProvider.overrideWithValue(const NoCareAlarms()),
           healthRepositoryProvider.overrideWithValue(_FakeHealth()),
           authControllerProvider.overrideWith(() => auth),
         ],
@@ -443,7 +622,19 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(scheduler.cancels, 1);
-      expect(c.read(reminderControllerProvider).prefs.enabled, isFalse);
+      expect(c.read(reminderControllerProvider).prefs.enabled, isTrue);
+    });
+
+    testWidgets('sessão vencida não apaga os lembretes', (tester) async {
+      final c = await open(tester, _user());
+      c.read(reminderControllerProvider);
+      await tester.pump();
+      await tester.pump();
+
+      auth.expire();
+      await tester.pump();
+      await tester.pump();
+      expect(scheduler.cancels, 0);
     });
   });
 
@@ -466,6 +657,8 @@ void main() {
         ProviderScope(
           overrides: [
             reminderSchedulerProvider.overrideWithValue(scheduler),
+            medicationAlarmsProvider.overrideWithValue(_FakeAlarms()),
+            careAlarmsProvider.overrideWithValue(const NoCareAlarms()),
             healthRepositoryProvider.overrideWithValue(_FakeHealth()),
             authControllerProvider.overrideWith(() => _FakeAuth(user)),
           ],
@@ -525,6 +718,55 @@ void main() {
       await tester.pumpAndSettle();
       expect(scheduler.cancels, 1);
       expect(find.byKey(const ValueKey('reminder-kind-water')), findsNothing);
+    });
+
+    testWidgets('sem hora exata oferece permitir', (tester) async {
+      await open(tester, saved: {'reminders.enabled': true});
+      expect(find.byKey(const ValueKey('reminders-exact')), findsNothing);
+
+      // Desliga e liga de novo num aparelho que não deixa agendar na hora.
+      scheduler.exact = false;
+      await tester.tap(find.byKey(const ValueKey('reminders-switch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('reminders-switch')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('reminders-exact')));
+      await tester.pumpAndSettle();
+      expect(scheduler.exactRequests, 1);
+      expect(find.byKey(const ValueKey('reminders-exact')), findsNothing);
+    });
+
+    testWidgets('o aviso da tela de remédios liga e some', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      scheduler = _FakeScheduler();
+      final user = _user();
+      final alarms = _FakeAlarms();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            reminderSchedulerProvider.overrideWithValue(scheduler),
+            medicationAlarmsProvider.overrideWithValue(alarms),
+            careAlarmsProvider.overrideWithValue(const NoCareAlarms()),
+            healthRepositoryProvider.overrideWithValue(_FakeHealth()),
+            authControllerProvider.overrideWith(() => _FakeAuth(user)),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(useGoogleFonts: false),
+            home: const Scaffold(body: MedicationReminderNotice()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('medication-reminder-enable')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('medication-reminder-notice')),
+        findsNothing,
+      );
+      expect(alarms.plans.single.doses, isNotEmpty);
     });
 
     testWidgets('o botão de teste mostra uma notificação', (tester) async {

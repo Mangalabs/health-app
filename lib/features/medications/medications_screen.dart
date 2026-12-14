@@ -4,34 +4,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../widgets/app_back_button.dart';
-import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
-import '../../widgets/app_input.dart';
 import '../../widgets/async_body.dart';
 import '../../widgets/run_action.dart';
+import '../health/dose_plan.dart';
 import '../health/health_models.dart';
 import '../health/health_providers.dart';
 import '../health/health_repository.dart';
 import '../reminders/reminder_controller.dart';
+import '../reminders/reminder_notices.dart';
+import 'medication_form.dart';
 
-final _timeRegex = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
-
-/// Completa "9:00" para "09:00"; qualquer outro texto volta só sem espaços.
-String normalizeTime(String value) {
-  final text = value.trim();
-  return RegExp(r'^\d:[0-5]\d$').hasMatch(text) ? '0$text' : text;
-}
-
-/// Valida `HH:MM`; retorna a mensagem de erro ou null.
-String? validateTime(String value) => _timeRegex.hasMatch(normalizeTime(value))
-    ? null
-    : 'Use o formato HH:MM (ex: 08:00).';
+export 'medication_form.dart' show normalizeTime, validateTime;
 
 class MedicationsScreen extends ConsumerWidget {
   const MedicationsScreen({super.key});
 
-  Future<void> _add(BuildContext context, WidgetRef ref) async {
-    final result = await showModalBottomSheet<_NewMedication>(
+  /// Cadastra um remédio ou, com [med], edita o que já existe.
+  Future<void> _save(
+    BuildContext context,
+    WidgetRef ref, [
+    Medication? med,
+  ]) async {
+    final draft = await showModalBottomSheet<MedicationDraft>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -39,20 +34,25 @@ class MedicationsScreen extends ConsumerWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (_) => const _AddMedicationSheet(),
+      builder: (_) => MedicationForm(initial: med),
     );
-    if (result == null || !context.mounted) return;
+    if (draft == null || !context.mounted) return;
 
     final ok = await runAction(
       context,
-      () => ref.read(healthRepositoryProvider).createMedication(
-            name: result.name,
-            dosage: result.dosage,
-            timeOfDay: result.timeOfDay,
-            stockCount: result.stock,
+      () => ref.read(healthRepositoryProvider).saveMedication(
+            id: med?.id,
+            name: draft.name,
+            dosage: draft.dosage,
+            times: draft.times,
+            frequency: draft.frequency,
+            weekdays: draft.weekdays,
+            monthDay: draft.monthDay,
+            stockCount: draft.stock,
           ),
-      successTitle: 'Medicamento adicionado',
-      successMessage: result.name,
+      successTitle:
+          med == null ? 'Medicamento adicionado' : 'Medicamento atualizado',
+      successMessage: draft.name,
     );
     if (ok) {
       ref.invalidate(medicationsTodayProvider);
@@ -100,7 +100,7 @@ class MedicationsScreen extends ConsumerWidget {
         title: const Text('Medicamentos'),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _add(context, ref),
+        onPressed: () => _save(context, ref),
         backgroundColor: AppColors.brandPurpleDark,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
@@ -130,6 +130,7 @@ class MedicationsScreen extends ConsumerWidget {
                     }
                     return Column(
                       children: [
+                        const MedicationReminderNotice(),
                         for (final med in data.items)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
@@ -138,21 +139,35 @@ class MedicationsScreen extends ConsumerWidget {
                               child: Row(
                                 children: [
                                   Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '${med.name} (${med.dosage})',
-                                          style: const TextStyle(fontWeight: FontWeight.w600),
-                                        ),
-                                        Text(
-                                          '${med.timeOfDay} · ${stockLabel(med.stockCount)}',
-                                          style: const TextStyle(
-                                            color: AppColors.mutedForeground,
-                                            fontSize: 13,
+                                    child: InkWell(
+                                      key: ValueKey('med-edit-${med.id}'),
+                                      onTap: () => _save(context, ref, med),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${med.name} (${med.dosage})',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                          Text(
+                                            '${med.times.join(', ')} · ${frequencyLabel(med)}',
+                                            style: const TextStyle(
+                                              color: AppColors.mutedForeground,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${stockLabel(med.stockCount)} · toque para editar',
+                                            style: const TextStyle(
+                                              color: AppColors.mutedForeground,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                   IconButton(
@@ -171,134 +186,6 @@ class MedicationsScreen extends ConsumerWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NewMedication {
-  const _NewMedication(this.name, this.dosage, this.timeOfDay, this.stock);
-
-  final String name;
-  final String dosage;
-  final String timeOfDay;
-  final int stock;
-}
-
-class _AddMedicationSheet extends StatefulWidget {
-  const _AddMedicationSheet();
-
-  @override
-  State<_AddMedicationSheet> createState() => _AddMedicationSheetState();
-}
-
-class _AddMedicationSheetState extends State<_AddMedicationSheet> {
-  final _name = TextEditingController();
-  final _dosage = TextEditingController();
-  final _time = TextEditingController(text: '08:00');
-  final _stock = TextEditingController(text: '30');
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _dosage.dispose();
-    _time.dispose();
-    _stock.dispose();
-    super.dispose();
-  }
-
-  // Erros ficam nos campos: um toast apareceria atrás da folha modal.
-  String? _nameError;
-  String? _dosageError;
-  String? _timeError;
-  String? _stockError;
-
-  void _submit() {
-    final stock = int.tryParse(_stock.text.trim());
-    setState(() {
-      _nameError = _name.text.trim().isEmpty ? 'Informe o nome.' : null;
-      _dosageError = _dosage.text.trim().isEmpty ? 'Informe a dosagem.' : null;
-      _timeError = validateTime(_time.text);
-      _stockError = stock == null || stock < 0 ? 'Informe 0 ou mais.' : null;
-    });
-
-    if ([_nameError, _dosageError, _timeError, _stockError].any((e) => e != null)) {
-      return;
-    }
-
-    Navigator.of(context).pop(
-      _NewMedication(
-        _name.text.trim(),
-        _dosage.text.trim(),
-        normalizeTime(_time.text),
-        stock!,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(24, 20, 24, 24 + MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Novo medicamento',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 16),
-            AppInput(
-              controller: _name,
-              label: 'Nome',
-              errorText: _nameError,
-              onChanged: (_) => setState(() => _nameError = null),
-              textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: 12),
-            AppInput(
-              controller: _dosage,
-              label: 'Dosagem',
-              hint: 'Ex: 1 comprimido, 500mg',
-              errorText: _dosageError,
-              onChanged: (_) => setState(() => _dosageError = null),
-              textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: AppInput(
-                    controller: _time,
-                    label: 'Horário',
-                    hint: 'HH:MM',
-                    errorText: _timeError,
-                    onChanged: (_) => setState(() => _timeError = null),
-                    keyboardType: TextInputType.datetime,
-                    textInputAction: TextInputAction.next,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: AppInput(
-                    controller: _stock,
-                    label: 'Estoque',
-                    errorText: _stockError,
-                    onChanged: (_) => setState(() => _stockError = null),
-                    keyboardType: TextInputType.number,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _submit(),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            AppButton(label: 'Salvar', onPressed: _submit),
-          ],
         ),
       ),
     );

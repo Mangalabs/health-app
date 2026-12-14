@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/app_user.dart';
+import '../../core/models/body_goal.dart';
 import '../../core/theme/app_colors.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/run_action.dart';
 import '../home/widgets/card_header.dart';
+import 'care_alarms.dart';
 import 'reminder_controller.dart';
 import 'reminder_models.dart';
+import 'reminder_notices.dart';
+import 'reminder_settings.dart';
 
 /// Ajustes dos lembretes deste aparelho (ficam só no celular, não na conta).
 class RemindersCard extends ConsumerStatefulWidget {
@@ -35,6 +39,8 @@ class _RemindersCardState extends ConsumerState<RemindersCard> {
     final controller = ref.read(reminderControllerProvider.notifier);
     final modules = widget.profile.activeModules;
     final enabled = state.prefs.enabled;
+    // Com botões nos avisos (Android), dá para escolher os horários.
+    final buttons = ref.watch(careAlarmsProvider).supported;
 
     return AppCard(
       key: const ValueKey('reminders-card'),
@@ -70,14 +76,16 @@ class _RemindersCardState extends ConsumerState<RemindersCard> {
               key: ValueKey('reminders-denied'),
               padding: EdgeInsets.only(bottom: 8),
               child: Text(
-                'As notificações estão desligadas para este app. Ative nas '
-                'configurações do aparelho para receber os lembretes.',
+                notificationsOffMessage,
                 style: TextStyle(color: AppColors.destructive, fontSize: 13),
               ),
             ),
+          if (enabled && state.exactDenied && !state.permissionDenied)
+            const ExactAlarmNotice(),
           if (enabled) ...[
             for (final kind in ReminderKind.values)
-              if (kind.availableFor(modules))
+              if (kind.availableFor(modules) &&
+                  (buttons || kind != ReminderKind.weight)) ...[
                 Material(
                   type: MaterialType.transparency,
                   child: CheckboxListTile(
@@ -86,7 +94,14 @@ class _RemindersCardState extends ConsumerState<RemindersCard> {
                     controlAffinity: ListTileControlAffinity.trailing,
                     secondary: Icon(kind.icon, color: AppColors.brandPurple),
                     title: Text(kind.label),
-                    subtitle: Text(kind.when),
+                    subtitle: Text(
+                      kind == ReminderKind.meals &&
+                              modules.contains(TrackedModule.fasting)
+                          ? 'Dentro da sua janela de alimentação'
+                          : buttons
+                          ? describeReminder(kind, state.prefs.times)
+                          : kind.when,
+                    ),
                     value: state.prefs.kinds.contains(kind),
                     onChanged: _busy
                         ? null
@@ -95,6 +110,27 @@ class _RemindersCardState extends ConsumerState<RemindersCard> {
                           ),
                   ),
                 ),
+                if (buttons &&
+                    state.prefs.kinds.contains(kind) &&
+                    !(kind == ReminderKind.meals &&
+                        modules.contains(TrackedModule.fasting)))
+                  Material(
+                    type: MaterialType.transparency,
+                    child: ReminderDetails(kind: kind, busy: _busy),
+                  ),
+              ],
+            if (buttons)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Text(
+                  'Das 22h às 8h só o remédio toca. O que você já fez não é '
+                  'lembrado de novo.',
+                  style: TextStyle(
+                    color: AppColors.mutedForeground,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
             const SizedBox(height: 4),
             Align(
               alignment: Alignment.centerLeft,

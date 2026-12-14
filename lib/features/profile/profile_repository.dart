@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/app_user.dart';
 import '../../core/models/body_goal.dart';
+import '../../core/models/fasting_plan.dart';
 import '../pet/pet_dna.dart';
 
 class ProfileRepository {
@@ -47,6 +48,10 @@ class ProfileRepository {
     int? dailyHydrationGoal,
     double? healthFloorBmi,
     Set<TrackedModule>? modules,
+    FastingPlan? fastingPlan,
+    String? fastingStartTime,
+    int? fastingCustomHours,
+    Map<int, FastingPlan>? fastingWeekPlan,
   }) async {
     final response = await _dio.patch(
       '/profile',
@@ -55,6 +60,13 @@ class ProfileRepository {
         'dailyHydrationGoal': ?dailyHydrationGoal,
         'healthFloorBmi': ?healthFloorBmi,
         if (modules != null) 'trackedModules': [for (final m in modules) m.api],
+        'fastingPlan': ?fastingPlan?.api,
+        'fastingStartTime': ?fastingStartTime,
+        'fastingCustomHours': ?fastingCustomHours,
+        if (fastingWeekPlan != null)
+          'fastingWeekPlan': {
+            for (final e in fastingWeekPlan.entries) '${e.key}': e.value.api,
+          },
       },
     );
     return Profile.fromJson(

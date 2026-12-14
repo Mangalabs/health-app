@@ -6,15 +6,20 @@ import 'auth_repository.dart';
 enum AuthStatus { unknown, unauthenticated, authenticated }
 
 class AuthState {
-  const AuthState(this.status, [this.user]);
+  const AuthState(this.status, [this.user, this.expired = false]);
 
   const AuthState.unknown() : this(AuthStatus.unknown);
   const AuthState.unauthenticated() : this(AuthStatus.unauthenticated);
+  const AuthState.sessionExpired()
+      : this(AuthStatus.unauthenticated, null, true);
   const AuthState.authenticated(AppUser user)
       : this(AuthStatus.authenticated, user);
 
   final AuthStatus status;
   final AppUser? user;
+
+  /// A sessão venceu sozinha, sem a pessoa pedir para sair.
+  final bool expired;
 }
 
 class AuthController extends Notifier<AuthState> {
@@ -55,6 +60,13 @@ class AuthController extends Notifier<AuthState> {
   Future<void> signOut() async {
     await _repo.logout();
     state = const AuthState.unauthenticated();
+  }
+
+  /// O servidor não aceita mais a sessão. O aparelho continua sendo o da
+  /// pessoa, então os lembretes (principalmente de remédio) seguem agendados.
+  Future<void> sessionExpired() async {
+    await _repo.logout();
+    state = const AuthState.sessionExpired();
   }
 }
 

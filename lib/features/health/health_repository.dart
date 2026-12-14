@@ -24,11 +24,16 @@ class HealthRepository {
     return _asList(response.data).map(Medication.fromJson).toList();
   }
 
+  /// Registros desde ontem: uma dose da noite pode ser confirmada depois da
+  /// meia-noite.
   Future<List<MedicationLog>> medicationLogsToday() async {
+    final today = startOfDay(DateTime.now());
     final response = await _dio.get(
       '/medications/logs',
       queryParameters: {
-        'startDate': startOfDay(DateTime.now()).toUtc().toIso8601String(),
+        'startDate': DateTime(today.year, today.month, today.day - 1)
+            .toUtc()
+            .toIso8601String(),
       },
     );
     return _asList(response.data)
@@ -37,39 +42,68 @@ class HealthRepository {
         .toList();
   }
 
-  Future<void> logMedication(String id, MedicationStatus status) =>
+  /// [scheduledFor] diz qual dose é; com ela, repetir o envio não duplica.
+  Future<void> logMedication(
+    String id,
+    MedicationStatus status, {
+    String? scheduledFor,
+    DateTime? at,
+  }) =>
       _dio.post(
         '/medications/$id/log',
-        data: {'status': status.api, 'loggedAt': _nowIso()},
+        data: {
+          'status': status.api,
+          'loggedAt': at?.toUtc().toIso8601String() ?? _nowIso(),
+          'scheduledFor': ?scheduledFor,
+        },
       );
 
-  Future<void> createMedication({
+  /// Cria o remédio, ou, com [id], troca os dados de um que já existe.
+  Future<void> saveMedication({
+    String? id,
     required String name,
     required String dosage,
-    required String timeOfDay,
+    required List<String> times,
+    required MedicationFrequency frequency,
+    Set<int> weekdays = const {},
+    int? monthDay,
     required int stockCount,
-  }) =>
-      _dio.post('/medications', data: {
-        'name': name,
-        'dosage': dosage,
-        'timeOfDay': timeOfDay,
-        'stockCount': stockCount,
-      });
+  }) {
+    final data = {
+      'name': name,
+      'dosage': dosage,
+      'times': times,
+      'frequency': frequency.api,
+      if (frequency == MedicationFrequency.weekly)
+        'weekdays': weekdays.toList()..sort(),
+      if (frequency == MedicationFrequency.monthly) 'monthDay': monthDay,
+      'stockCount': stockCount,
+    };
+    return id == null
+        ? _dio.post('/medications', data: data)
+        : _dio.patch('/medications/$id', data: data);
+  }
 
   Future<void> deactivateMedication(String id) =>
       _dio.patch('/medications/$id/deactivate');
 
   // Hidratação
-  Future<int> hydrationToday() async {
-    final response = await _dio
-        .get('/hydration/daily', queryParameters: {'date': dayKey(DateTime.now())});
+  Future<int> hydrationToday() => hydrationOn(dayKey(DateTime.now()));
+
+  /// Água de um dia (`yyyy-MM-dd`), em ml.
+  Future<int> hydrationOn(String day) async {
+    final response =
+        await _dio.get('/hydration/daily', queryParameters: {'date': day});
     final data = unwrap(response.data);
     return data is Map ? (data['totalMl'] as num?)?.toInt() ?? 0 : 0;
   }
 
-  Future<void> addHydration(int amountMl) => _dio.post(
+  Future<void> addHydration(int amountMl, {DateTime? at}) => _dio.post(
         '/hydration',
-        data: {'amountMl': amountMl, 'loggedAt': _nowIso()},
+        data: {
+          'amountMl': amountMl,
+          'loggedAt': at?.toUtc().toIso8601String() ?? _nowIso(),
+        },
       );
 
   // Refeições (só a marcação de que comeu)
@@ -82,9 +116,12 @@ class HealthRepository {
         .toList();
   }
 
-  Future<void> logMeal(MealType type) => _dio.post(
+  Future<void> logMeal(MealType type, {DateTime? at}) => _dio.post(
         '/meals',
-        data: {'mealType': type.api, 'loggedAt': _nowIso()},
+        data: {
+          'mealType': type.api,
+          'loggedAt': at?.toUtc().toIso8601String() ?? _nowIso(),
+        },
       );
 
   Future<void> removeMeal(String id) => _dio.delete('/meals/$id');
@@ -108,12 +145,28 @@ class HealthRepository {
         .length;
   }
 
-  Future<void> logExercise({required bool didExercise, int? minutes}) =>
+  Future<void> logExercise({
+    required bool didExercise,
+    int? minutes,
+    DateTime? at,
+  }) =>
       _dio.post('/exercise', data: {
         'didExercise': didExercise,
         'durationMinutes': ?minutes,
-        'loggedAt': _nowIso(),
+        'loggedAt': at?.toUtc().toIso8601String() ?? _nowIso(),
       });
+
+  /// O dia do último treino entre os registros mais recentes.
+  Future<DateTime?> lastWorkout() async {
+    final response = await _dio.get('/exercise/history');
+    DateTime? last;
+    for (final log in _asList(response.data)) {
+      if (log['didExercise'] != true) continue;
+      final at = DateTime.tryParse((log['loggedAt'] as String?) ?? '')?.toLocal();
+      if (at != null && (last == null || at.isAfter(last))) last = at;
+    }
+    return last;
+  }
 
   // Peso
   Future<List<WeightLog>> weightHistory() async {

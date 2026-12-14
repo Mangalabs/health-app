@@ -60,6 +60,12 @@ enum TrackedModule {
     'Refeições',
     'Marcar que comeu, sem contar calorias',
     Icons.restaurant_outlined,
+  ),
+  fasting(
+    'FASTING',
+    'Jejum intermitente',
+    'Cronômetro, plano e pontos por cumprir',
+    Icons.hourglass_bottom_rounded,
   );
 
   const TrackedModule(this.api, this.label, this.description, this.icon);
@@ -77,6 +83,6 @@ enum TrackedModule {
   }
 
   /// Módulos que contas antigas (sem "Sobre você") acompanham: tudo, menos
-  /// refeições, que só entram se a pessoa pedir.
+  /// refeições e jejum, que só entram se a pessoa pedir.
   static const legacyDefaults = {medication, hydration, exercise, weight};
 }

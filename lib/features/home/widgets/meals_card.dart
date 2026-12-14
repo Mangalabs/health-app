@@ -5,18 +5,21 @@ import '../../../core/theme/app_colors.dart';
 import '../../../widgets/app_card.dart';
 import '../../../widgets/async_body.dart';
 import '../../../widgets/run_action.dart';
+import '../../goals/goals_models.dart';
+import '../../goals/goals_repository.dart';
 import '../../health/health_models.dart';
 import '../../health/health_providers.dart';
 import '../../health/health_repository.dart';
 import 'card_header.dart';
 
 /// Quantas refeições marcadas fecham a tarefa do dia (igual ao servidor).
+/// Com jejum, o servidor manda um número menor, conforme a janela.
 const mealsPerDay = 3;
 
-String mealsStatusText(int logged) {
+String mealsStatusText(int logged, [int target = mealsPerDay]) {
   if (logged == 0) return 'Marque o que você já comeu hoje.';
-  if (logged >= mealsPerDay) return 'Tudo marcado por hoje. Que bom cuidar de você!';
-  return '$logged de $mealsPerDay refeições marcadas.';
+  if (logged >= target) return 'Tudo marcado por hoje. Que bom cuidar de você!';
+  return '$logged de $target refeições marcadas.';
 }
 
 /// Marcar que comeu, sem calorias nem alimentos. Tocar de novo desfaz.
@@ -50,6 +53,10 @@ class _MealsCardState extends ConsumerState<MealsCard> {
   @override
   Widget build(BuildContext context) {
     final meals = ref.watch(mealsTodayProvider);
+    var target = mealsPerDay;
+    for (final task in ref.watch(dailyGoalProvider).value?.tasks ?? const []) {
+      if (task.key == DailyTaskKey.meals) target = task.target;
+    }
 
     return AppCard(
       key: const ValueKey('meals-card'),
@@ -89,7 +96,7 @@ class _MealsCardState extends ConsumerState<MealsCard> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    mealsStatusText(byType.length),
+                    mealsStatusText(byType.length, target),
                     key: const ValueKey('meals-status'),
                     style: const TextStyle(color: AppColors.mutedForeground),
                   ),

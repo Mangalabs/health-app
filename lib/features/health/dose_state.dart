@@ -1,6 +1,8 @@
+import '../../core/utils/day_utils.dart';
+import 'dose_plan.dart';
 import 'health_models.dart';
 
-/// Situação de um medicamento no dia.
+/// Situação de uma dose.
 enum DoseState {
   pending,
   taken,
@@ -29,17 +31,47 @@ DoseState doseStateFor(String medicationId, List<MedicationLog> todayLogs) {
   };
 }
 
-/// Pendentes e atrasados primeiro, por horário; concluídos no fim.
-List<Medication> sortForToday(
-  List<Medication> meds,
-  List<MedicationLog> todayLogs,
-) {
-  final sorted = [...meds];
-  sorted.sort((a, b) {
-    final doneA = doseStateFor(a.id, todayLogs).isDone ? 1 : 0;
-    final doneB = doseStateFor(b.id, todayLogs).isDone ? 1 : 0;
-    if (doneA != doneB) return doneA - doneB;
-    return a.timeOfDay.compareTo(b.timeOfDay);
-  });
-  return sorted;
+/// Situação de cada dose, pelo [Dose.id]. O registro que diz a dose vale para
+/// ela; o antigo, sem dose, vale para a primeira em aberto do mesmo remédio
+/// naquele dia.
+Map<String, DoseState> doseStates(List<Dose> doses, List<MedicationLog> logs) {
+  final states = <String, DoseState>{};
+  for (final dose in doses) {
+    states[dose.id] = doseStateFor(dose.med.id, [
+      for (final log in logs)
+        if (log.scheduledFor == dose.slot) log,
+    ]);
+  }
+
+  final loose = [
+    for (final log in logs)
+      if (log.scheduledFor == null) log,
+  ]..sort((a, b) {
+      // Quem tomou vem antes de quem pulou.
+      final taken = (a.status == MedicationStatus.taken ? 0 : 1) -
+          (b.status == MedicationStatus.taken ? 0 : 1);
+      return taken != 0 ? taken : a.loggedAt.compareTo(b.loggedAt);
+    });
+  final inOrder = [...doses]..sort((a, b) => a.at.compareTo(b.at));
+  for (final log in loose) {
+    final day = dayKey(log.loggedAt.toLocal());
+    for (final dose in inOrder) {
+      if (dose.med.id == log.medicationId &&
+          states[dose.id] == DoseState.pending &&
+          dayKey(dose.at) == day) {
+        states[dose.id] = doseStateFor(dose.med.id, [log]);
+        break;
+      }
+    }
+  }
+  return states;
+}
+
+/// Em aberto primeiro, por horário; concluídas no fim.
+List<Dose> sortForToday(List<Dose> doses, Map<String, DoseState> states) {
+  int done(Dose dose) => (states[dose.id]?.isDone ?? false) ? 1 : 0;
+  return [...doses]..sort((a, b) {
+      final byDone = done(a) - done(b);
+      return byDone != 0 ? byDone : a.at.compareTo(b.at);
+    });
 }

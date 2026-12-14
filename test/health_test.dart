@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healthy_app/core/api/api_client.dart';
 import 'package:healthy_app/core/utils/day_utils.dart';
+import 'package:healthy_app/features/health/dose_plan.dart';
 import 'package:healthy_app/features/health/dose_state.dart';
 import 'package:healthy_app/features/health/health_models.dart';
 import 'package:healthy_app/features/home/widgets/weight_card.dart';
@@ -69,9 +70,17 @@ void main() {
   });
 
   test('sortForToday põe pendentes primeiro e ordena por horário', () {
-    final meds = [_med('c', '20:00'), _med('a', '08:00'), _med('b', '12:00')];
-    final logs = [_log('a', MedicationStatus.taken, 1)];
-    expect(sortForToday(meds, logs).map((m) => m.id), ['b', 'c', 'a']);
+    final day = DateTime(2026, 11, 4);
+    final doses = [
+      for (final med in [
+        _med('c', '20:00'),
+        _med('a', '08:00'),
+        _med('b', '12:00'),
+      ])
+        ...dosesOn(med, day),
+    ];
+    final states = doseStates(doses, [_log('a', MedicationStatus.taken, 1)]);
+    expect(sortForToday(doses, states).map((d) => d.med.id), ['b', 'c', 'a']);
   });
 
   group('modelos', () {

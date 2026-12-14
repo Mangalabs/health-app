@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
@@ -22,13 +23,14 @@ abstract final class AppTheme {
       dividerColor: AppColors.border,
     );
 
-    final textTheme = (useGoogleFonts
-            ? GoogleFonts.plusJakartaSansTextTheme(base.textTheme)
-            : base.textTheme)
-        .apply(
-      bodyColor: AppColors.foreground,
-      displayColor: AppColors.foreground,
-    );
+    final textTheme =
+        (useGoogleFonts
+                ? GoogleFonts.plusJakartaSansTextTheme(base.textTheme)
+                : base.textTheme)
+            .apply(
+              bodyColor: AppColors.foreground,
+              displayColor: AppColors.foreground,
+            );
 
     return base.copyWith(
       textTheme: textTheme,
@@ -36,9 +38,13 @@ abstract final class AppTheme {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: AppColors.foreground,
+        // Fundo transparente: sem isto os ícones da barra do sistema saem brancos.
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         titleTextStyle: textTheme.titleLarge,
       ),
-      snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+      snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 }
