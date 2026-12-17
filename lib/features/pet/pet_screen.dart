@@ -17,6 +17,10 @@ import '../home/widgets/card_header.dart';
 import '../home/widgets/daily_goal_card.dart';
 import '../home/widgets/home_header.dart';
 import '../shop/shop_repository.dart';
+import '../weather/pet_context.dart';
+import '../weather/weather_controller.dart';
+import '../weather/widgets/alert_banner.dart';
+import '../weather/widgets/weather_row.dart';
 import 'mascot/mascot.dart';
 import 'mascot/try_on_sheet.dart';
 import 'pet_dna.dart';
@@ -25,6 +29,7 @@ import 'pet_look.dart';
 import 'pet_painter.dart';
 import 'pet_providers.dart';
 import 'pet_state.dart';
+import 'scene/pet_scene.dart';
 
 Color vitalityColor(PetVitality vitality) => switch (vitality) {
   PetVitality.radiant => AppColors.brandPink,
@@ -65,6 +70,7 @@ class _PetScreenState extends ConsumerState<PetScreen>
     vsync: this,
     duration: const Duration(milliseconds: 650),
   );
+  final _petKey = GlobalKey();
   Timer? _reactionTimer;
   String? _reaction;
   int _taps = 0;
@@ -72,9 +78,10 @@ class _PetScreenState extends ConsumerState<PetScreen>
   /// Prévia do corpo/humor escolhida na folha "Prévia do corpo".
   PetLook? _preview;
 
-  /// Expressão e roupa em teste na folha "Testar roupas e expressões".
+  /// Expressão e roupa em teste na folha "Testar roupas e expressões". Nulas,
+  /// quem escolhe é a hora, o tempo e a rotina.
   MascotExpression? _face;
-  MascotOutfit _outfit = MascotOutfit.casual;
+  MascotOutfit? _outfit;
 
   static const _reactions = [
     'Hihi, cócegas!',
@@ -123,7 +130,24 @@ class _PetScreenState extends ConsumerState<PetScreen>
     );
   }
 
-  Future<void> _openTryOn(MascotExpression current) async {
+  Future<void> _openTryOn(
+    MascotExpression current,
+    MascotOutfit wearing,
+  ) async {
+    // O botão fica no fim da tela: rola até o mascote ficar inteiro na parte
+    // de cima, acima da folha.
+    final pet = _petKey.currentContext;
+    if (pet != null) {
+      unawaited(
+        Scrollable.ensureVisible(
+          pet,
+          alignment: .2,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 250),
+        ),
+      );
+    }
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -131,7 +155,7 @@ class _PetScreenState extends ConsumerState<PetScreen>
       // Sem escurecer: dá para ver o mascote mudando atrás da folha.
       barrierColor: Colors.transparent,
       builder: (context) => TryOnSheet(
-        outfit: _outfit,
+        outfit: _outfit ?? wearing,
         expression: _face ?? current,
         onOutfit: (outfit) => setState(() => _outfit = outfit),
         onExpression: (face) => setState(() => _face = face),
@@ -140,6 +164,7 @@ class _PetScreenState extends ConsumerState<PetScreen>
   }
 
   Future<void> _refresh() async {
+    unawaited(ref.read(weatherControllerProvider.notifier).refresh());
     refreshHome(ref);
     ref.invalidate(petStateProvider);
     try {
@@ -206,38 +231,62 @@ class _PetScreenState extends ConsumerState<PetScreen>
     final look = _preview ?? pet.look;
     final mascot = Mascot.of(dna.species);
     final face = _face;
-    final message = _preview != null
+    final exercised =
+        ref
+            .watch(dailyGoalProvider)
+            .value
+            ?.tasks
+            .any((t) => t.key == DailyTaskKey.exercise && t.current > 0) ??
+        false;
+    // Cenário, roupa e rosto conforme a hora, o tempo e os avisos.
+    final now = presentPet(
+      now: ref.read(petClockProvider)(),
+      pet: pet,
+      report: ref.watch(weatherControllerProvider).report,
+      exercisedToday: exercised,
+    );
+    // Um aviso oficial em destaque passa na frente de qualquer brincadeira.
+    final message = now.alertFirst
+        ? now.message
+        : _preview != null
         ? 'Só uma prévia! Meu corpo de verdade segue os seus hábitos.'
         : face != null
         ? 'Olha minha cara de ${face.label.toLowerCase()}! É só um teste.'
-        : (_reaction ?? pet.message);
+        : (_reaction ?? now.message);
     // Um carinho vale um rosto apaixonado enquanto durar a fala.
     final expression =
-        face ?? (_reaction == null ? null : MascotExpression.inLove);
+        face ??
+        (_reaction != null && !now.alertFirst
+            ? MascotExpression.inLove
+            : _preview != null
+            ? null
+            : now.expression);
+    final outfit = _outfit ?? now.outfit;
 
     return [
       _Header(name: name, vitality: pet.vitality),
       const SizedBox(height: 16),
+      const AlertBanner(padding: EdgeInsets.only(bottom: 12)),
       _Stage(
+        scene: now.scene,
+        petKey: _petKey,
         dna: dna,
         look: look,
         loadout: loadoutOf(profile),
         expression: expression,
-        outfit: _outfit,
+        outfit: outfit,
         message: message,
         breath: _breath,
         bounce: _bounce,
         onTap: _poke,
       ),
-      if (_preview != null ||
-          face != null ||
-          _outfit != MascotOutfit.casual) ...[
+      if (_preview != null || face != null || _outfit != null) ...[
         const SizedBox(height: 12),
         _PreviewBanner(
           onClose: () => setState(() {
             _preview = null;
             _face = null;
-            _outfit = MascotOutfit.casual;
+            _outfit = null;
           }),
         ),
       ],
@@ -260,8 +309,10 @@ class _PetScreenState extends ConsumerState<PetScreen>
               )
             : OutlinedButton.icon(
                 key: const ValueKey('try-on-open'),
-                onPressed: () =>
-                    _openTryOn(mascotExpressionFor(pet.look.mood)),
+                onPressed: () => _openTryOn(
+                  now.expression ?? mascotExpressionFor(pet.look.mood),
+                  now.outfit,
+                ),
                 icon: const Icon(Icons.mood_rounded),
                 label: const Text('Testar roupas e expressões'),
               ),
@@ -331,6 +382,8 @@ class _VitalityChip extends StatelessWidget {
 /// O pet respirando, com o balão de fala. Tocar nele faz ele pular.
 class _Stage extends StatelessWidget {
   const _Stage({
+    required this.scene,
+    required this.petKey,
     required this.dna,
     required this.look,
     required this.loadout,
@@ -342,6 +395,10 @@ class _Stage extends StatelessWidget {
     required this.onTap,
   });
 
+  final PetScene scene;
+
+  /// Marca o mascote, para a tela poder rolar até ele.
+  final GlobalKey petKey;
   final PetDna dna;
   final PetLook look;
   final PetLoadout loadout;
@@ -354,8 +411,31 @@ class _Stage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // O mascote é alto e estreito: ganha quase todo o círculo.
-    final size = Mascot.of(dna.species) == null ? 220.0 : 256.0;
+    Widget pet(double size, {double jump = 48}) => AnimatedBuilder(
+      animation: Listenable.merge([breath, bounce]),
+      builder: (context, child) {
+        final b = Curves.easeInOut.transform(breath.value);
+        // Salto: sobe e volta com um pequeno quique.
+        final hop = -jump * _hop(bounce.value);
+        return Transform.translate(
+          offset: Offset(0, hop),
+          child: Transform.scale(
+            scale: 1 + .025 * b,
+            alignment: Alignment.bottomCenter,
+            child: child,
+          ),
+        );
+      },
+      child: PetView(
+        dna: dna,
+        look: look,
+        loadout: loadout,
+        expression: expression,
+        outfit: outfit,
+        size: size,
+      ),
+    );
+
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
       child: Column(
@@ -382,45 +462,35 @@ class _Stage extends StatelessWidget {
             key: const ValueKey('pet-stage'),
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
-            child: Container(
-              width: 260,
-              height: 260,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.brandLilac.withValues(alpha: .45),
-                    AppColors.brandLilac.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-              child: AnimatedBuilder(
-                animation: Listenable.merge([breath, bounce]),
-                builder: (context, child) {
-                  final b = Curves.easeInOut.transform(breath.value);
-                  // Salto: sobe e volta com um pequeno quique.
-                  final hop = -48 * _hop(bounce.value);
-                  return Transform.translate(
-                    offset: Offset(0, hop),
-                    child: Transform.scale(
-                      scale: 1 + .025 * b,
-                      alignment: Alignment.bottomCenter,
-                      child: child,
+            // Os mascotes ficam no cenário; os bichos desenhados por código
+            // seguem no círculo de sempre.
+            child: Mascot.of(dna.species) != null
+                ? PetSceneStage(
+                    scene: scene,
+                    maxHeight: MediaQuery.sizeOf(context).height * .6,
+                    // O pulo acompanha o tamanho, para não sair da moldura.
+                    builder: (size) => KeyedSubtree(
+                      key: petKey,
+                      child: pet(size, jump: size * .18),
                     ),
-                  );
-                },
-                child: PetView(
-                  dna: dna,
-                  look: look,
-                  loadout: loadout,
-                  expression: expression,
-                  outfit: outfit,
-                  size: size,
-                ),
-              ),
-            ),
+                  )
+                : Container(
+                    width: 260,
+                    height: 260,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          AppColors.brandLilac.withValues(alpha: .45),
+                          AppColors.brandLilac.withValues(alpha: 0),
+                        ],
+                      ),
+                    ),
+                    child: pet(220),
+                  ),
           ),
+          const SizedBox(height: 4),
           Text(
             'Toque para brincar',
             style: TextStyle(
@@ -428,6 +498,8 @@ class _Stage extends StatelessWidget {
               color: AppColors.mutedForeground.withValues(alpha: .8),
             ),
           ),
+          const SizedBox(height: 12),
+          const WeatherRow(),
         ],
       ),
     );

@@ -21,3 +21,20 @@ gerar versões novas**. São eles que o app mostra.
   são quase iguais. `dormindo` é o rosto sereno de olhos fechados.
 - **Defeito no original:** o corpo da raposa tem um pequeno dente no lado esquerdo do V da gola.
 - **Capturas no emulador:** `capturas/mascotes-no-app/`.
+
+## Cenários (atrás do mascote)
+
+- **Dia ensolarado** (`../assets/scenes/dia_ensolarado.webp`, 2000×1125): imagem entregue e
+  aprovada pela usuária, copiada byte a byte. **Não editar, filtrar nem redesenhar.** A primeira
+  versão, em pé, está em `original/cenarios/` e não vai no app.
+- É o cenário padrão na tela do Pet e na tela de dar nome. Não há clima, regra de troca nem
+  escolha manual. Os próximos (chuva, noite, dia claro e nublado) entram em `PetScene`
+  (`lib/features/pet/scene/pet_scene.dart`), que também guarda a altura do chão de cada imagem.
+- A moldura é deitada, 16:10 (a imagem é 16:9): sobra um corte pequeno nas laterais. A usuária
+  pediu o modo paisagem em 2026-12-15.
+- **Capturas no emulador:** `capturas/cenario-dia-ensolarado/`.
+
+## Clima
+
+- Cenários em `assets/scenes/` (cópias sem edição das imagens aprovadas); quem escolhe é `lib/features/weather/pet_context.dart`.
+- **Capturas no emulador:** `capturas/clima/`.

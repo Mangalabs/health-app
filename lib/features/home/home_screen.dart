@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +7,8 @@ import '../../core/models/body_goal.dart';
 import '../auth/auth_controller.dart';
 import '../fasting/fasting_card.dart';
 import '../health/health_providers.dart';
+import '../weather/weather_controller.dart';
+import '../weather/widgets/alert_banner.dart';
 import 'widgets/daily_goal_card.dart';
 import 'widgets/exercise_card.dart';
 import 'widgets/home_header.dart';
@@ -38,6 +42,7 @@ class HomeScreen extends ConsumerWidget {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
+            unawaited(ref.read(weatherControllerProvider.notifier).refresh());
             refreshHome(ref);
             // O indicador some quando o card mais pesado recarrega; erros aparecem no próprio card.
             try {
@@ -52,6 +57,8 @@ class HomeScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(16, 32, 16, 32),
                 children: [
                   const HomeHeader(),
+                  // Só aparece quando há aviso oficial em destaque.
+                  const AlertBanner(padding: EdgeInsets.only(top: 24)),
                   for (final card in cards) ...[
                     const SizedBox(height: 24),
                     card,

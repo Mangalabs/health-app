@@ -14,6 +14,7 @@ import '../pet/pet_ai.dart';
 import '../pet/pet_ai_sheet.dart';
 import '../pet/pet_dna.dart';
 import '../pet/pet_painter.dart';
+import '../pet/scene/pet_scene.dart';
 import '../profile/profile_repository.dart';
 
 const maxPetNameLength = 30;
@@ -612,6 +613,11 @@ class _PetStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Mascot.of(dna.species) != null) {
+      return PetSceneStage(
+        builder: (petSize) => PetView(dna: dna, size: petSize),
+      );
+    }
     return Center(
       child: Container(
         padding: const EdgeInsets.all(16),

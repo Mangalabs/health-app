@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- Aviso de remédio na hora certa; a pessoa liga em "Alarmes e lembretes". -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- Clima: só a localização aproximada, para achar o município, e só
+         quando a pessoa pede. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="Healthy"
         android:name="${applicationName}"

@@ -195,6 +195,8 @@ void main() {
     await tapText(tester, 'Continuar');
     expect(find.text('Deixe com a sua cara'), findsNothing);
     expect(find.text('Dê um nome ao seu pet'), findsOneWidget);
+    // O mascote se apresenta dentro do cenário.
+    expect(find.byKey(const ValueKey('pet-scene')), findsOneWidget);
 
     await tapKey(tester, 'name-Cacau');
     await tapText(tester, 'Começar');

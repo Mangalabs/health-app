@@ -102,6 +102,8 @@ void main() {
           authControllerProvider.overrideWith(
             () => _FakeAuth(profile ?? _profile()),
           ),
+          // Meio-dia: a roupa e o cenário não dependem da hora do teste.
+          petClockProvider.overrideWithValue(() => DateTime(2026, 11, 16, 12)),
           petStateProvider.overrideWith((ref) async => state ?? _state()),
           gamificationProvider.overrideWith((ref) async => _status),
           dailyGoalProvider.overrideWith((ref) async => goal ?? _goal()),
@@ -188,6 +190,12 @@ void main() {
     await open(tester, profile: _profile(species: 'OTTER'));
     expect(find.byKey(const ValueKey('preview-banner')), findsNothing);
 
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('preview-open')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('preview-open')));
     await tester.pumpAndSettle();
     expect(find.text('Prévia do corpo'), findsWidgets);
@@ -231,6 +239,7 @@ void main() {
     await open(tester, state: _state(look: const PetLook(mood: PetMood.proud)));
 
     expect(faceShown(tester), MascotExpression.happy);
+    expect(find.byKey(const ValueKey('pet-scene')), findsOneWidget);
     expect(find.byKey(const ValueKey('shop-open')), findsNothing);
     expect(find.byKey(const ValueKey('preview-open')), findsNothing);
     expect(find.byKey(const ValueKey('coin-chip')), findsOneWidget);
@@ -288,7 +297,12 @@ void main() {
   testWidgets('mascote: testar roupas troca só o corpo e dá para sair', (
     tester,
   ) async {
-    await open(tester, profile: _profile(species: 'BEAR'));
+    // Sem treino hoje, a roupa de partida é a do dia a dia.
+    await open(
+      tester,
+      profile: _profile(species: 'BEAR'),
+      goal: _goal(tasks: const []),
+    );
     expect(asset(tester, 'mascot-body'), contains('urso/bodies/casual'));
     final head = asset(tester, 'mascot-head');
 
@@ -316,6 +330,32 @@ void main() {
     expect(asset(tester, 'mascot-head'), head);
   });
 
+  testWidgets('a folha de roupas não esconde o mascote', (tester) async {
+    for (final screen in const [
+      Size(360, 640),
+      Size(360, 780),
+      Size(412, 915),
+    ]) {
+      await open(tester, screen: screen);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('try-on-open')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.byKey(const ValueKey('try-on-open')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('try-on-open')));
+      await tester.pumpAndSettle();
+
+      final pet = tester.getRect(find.byType(MascotView));
+      final sheet = tester.getRect(find.byKey(const ValueKey('try-on-sheet')));
+      expect(pet.top, greaterThanOrEqualTo(0), reason: '$screen');
+      expect(pet.bottom, lessThanOrEqualTo(sheet.top - 48), reason: '$screen');
+
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('mascote: cabe em celular pequeno, comum e tablet', (
     tester,
   ) async {
@@ -330,7 +370,7 @@ void main() {
       final mascot = tester.getRect(find.byType(MascotView));
       expect(mascot.left, greaterThanOrEqualTo(0), reason: '$screen');
       expect(mascot.right, lessThanOrEqualTo(screen.width), reason: '$screen');
-      expect(mascot.width, mascot.height, reason: '$screen');
+      expect(mascot.width, closeTo(mascot.height, 1e-6), reason: '$screen');
     }
   });
 
